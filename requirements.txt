@@ -1,0 +1,3 @@
+# Windows 这边的身体（vrc_body.py）、motion_cli.py 和 tools/ws_*.py 用。测过的版本：Python 3.13，python-osc 1.10.2，websockets 17.4。
+python-osc>=1.10
+websockets>=17

@@ -1,0 +1,87 @@
+vrc-body
+Copyright (C) 2026 mochi-fish contributors
+
+本仓按 GNU Affero General Public License v3.0（仅 3.0 版，SPDX: AGPL-3.0-only）发布，全文见 LICENSE。
+This repository is licensed under the GNU Affero General Public License v3.0 only. See LICENSE.
+
+本仓是 ProjectGabriel-Remastered（HoppouAI，AGPL-3.0）的衍生作品，按 AGPL-3.0 第 7 条，
+上游 NOTICE 里的附加条款原样适用于本仓（见文末原文）。简单说：不得把从这些代码做出来的 AI
+叫作 "Gabriel"（或相近的名字），不得冒充 Gabriel 或 HoppouAI 的项目。本仓驱动的角色叫
+「大肥鱼」，和 Gabriel 无关。
+
+上游：https://github.com/HoppouAI/ProjectGabriel-Remastered
+测过的提交：ab5883be0cb12c3e75ff803609d6daec211cac4a（motion-server 分支）
+本仓不带上游的代码树，wsl/fetch.sh 按这个提交取。
+
+来自上游或改上游的文件（2026-11 修改）：
+
+- motion_cli.py
+  改自上游 scripts/motion_cli.py：按服务器报的帧率插值播放、Windows 计时器精度、
+  MOTION_LOG 记帧、命令行参数。
+- vrc_body.py
+  从上面的 motion_cli.py 改成给桥用的身体进程（stdin/stdout JSON 行、看门狗、聊天框、闭麦）。
+- server/patch_server_raw.py, server/patch_server_kimodo.py, server/patch_arm_frame.py
+  给上游 motion_server/server.py、motion_server/retarget_core.py 打补丁，文件里带上游代码的片段。
+- tools/patch_rig_builder.cjs
+  给上游 unity_assets/Editor/GabrielFBTRigBuilder.cs 打补丁，文件里带上游代码的片段。
+- server/kimodo_engine.py, server/arm_calib.py
+  拷进上游的 motion_server 里、在上游的服务器进程里跑；接口照上游的 ArdyEngine、
+  CoreRetargeter，胯部的拆法照上游 retarget_core。
+- unity/Editor/VrcMotionBatch.cs, unity/Editor/VrcMotionPreviewBatch.cs, unity/Runtime/MotionPreview.cs
+  调用上游的 GabrielFBTRigBuilder，用它建的 FBT 控制器和参数。
+- tools/ 下 import 上游模块的脚本（replay.py、record_motion.py、record_stand.py、
+  record_kimodo.py、solver_residual.py、hip_check.py、takeover_check.py、takeover_synth.py、
+  time_retarget.py）。
+
+其余文件是本仓自己写的，同样按 AGPL-3.0-only 发布。
+
+第三方组件（Kimodo、ARDY、模型权重、文本编码器、Python 包）本仓都不带，见 THIRD-PARTY-NOTICES。
+
+==============================================================================
+上游 NOTICE.md 原文（ProjectGabriel-Remastered，提交 ab5883be0cb12c3e75ff803609d6daec211cac4a）
+==============================================================================
+
+# NOTICE
+
+ProjectGabriel-Remaster
+Copyright (C) 2026 HoppouAI
+
+This project is licensed under the GNU Affero General Public License v3.0.
+See the LICENSE file for the full license text.
+
+---
+
+## Additional Terms (AGPL-3.0 Section 7)
+
+The following additional terms apply to this project under Section 7 of the
+GNU Affero General Public License v3.0:
+
+### Persona Ownership and Protection
+
+The AI persona known as "Gabriel" -- including the character's name, defined
+personality, voice identity, behavioral traits, and overall character as
+established and owned by HoppouAI -- is NOT covered by the AGPL-3.0 open
+source grant.
+
+"Gabriel" is the original intellectual property of HoppouAI. The following
+are strictly prohibited without explicit written permission from HoppouAI:
+
+- Deploying, distributing, or operating an AI system under the name "Gabriel"
+  derived from this codebase
+- Recreating, imitating, or cloning the Gabriel persona using this project's
+  code, prompts, configuration, or personality system
+- Representing any AI system as "Gabriel" or as affiliated with HoppouAI's
+  Gabriel project
+
+Forks and derivative works must use a completely distinct name and identity
+for any AI persona they deploy. Calling your fork "Gabriel", "Gabe", or any
+name substantially similar to this project's persona is not permitted.
+
+This restriction is an additional term under AGPL-3.0 Section 7(d) and 7(e),
+limiting use of the "Gabriel" name and identity for publicity and
+misrepresentation purposes.
+
+---
+
+For licensing inquiries or permission requests, contact HoppouAI via GitHub:
+https://github.com/HoppouAI

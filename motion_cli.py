@@ -1,0 +1,343 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Modified from scripts/motion_cli.py of ProjectGabriel-Remastered (HoppouAI, AGPL-3.0); see NOTICE.
+# Changed in 2026-11: interpolated playback at the frame rate the server reports, Windows timer
+# resolution, MOTION_LOG frame dump, command line options for the server and the OSC target.
+#
+# interactive console for driving the FBT puppet from the motion server.
+#
+# type a prompt to play it, slash commands for everything else. same OSC path
+# as test_motion_stream.py (60hz smoothed muscles + analog locomotion), but
+# built to sit in and poke at rather than run once.
+#
+# run: python motion_cli.py [server_host] [--port 8765] [--osc-host 127.0.0.1] [--osc-port 9000]
+# --osc-port 9000 is the port a running VRChat listens on: this tool really moves that avatar.
+
+import os
+import sys
+import json
+import math
+import time
+import asyncio
+from collections import deque
+import threading
+
+from pythonosc.udp_client import SimpleUDPClient
+
+OSC_IP, OSC_PORT = "127.0.0.1", 9000
+PREFIX = "/avatar/parameters/FBT/"
+
+SEND_HZ = 60.0
+SMOOTH_TAU = 0.02        # only rounds off the corners between interpolated frames
+FRAME_HZ = 20.0          # the server's frame rate
+INTERP_DELAY_FRAMES = 1.5  # play this far behind the newest frame, absorbs arrival jitter
+LOCO_TAU = 0.4           # smooth axes over most of a stride so speed doesnt pulse
+WALK_FULL_MPS = 2.0      # vrchat desktop walk speed at full stick
+RUN_FULL_MPS = 4.0       # and with /input/Run held down
+# only hold Run when the motion actually asks for more than a walk. the axis is
+# scaled against whichever ceiling is live, so 2 m/s is stick 1.0 walking or
+# stick 0.5 running: the speed matches across the switch, only the cap changes.
+RUN_ON_MPS = 2.0
+RUN_OFF_MPS = 1.7        # drop out lower so it cannot chatter on the boundary
+TURN_FULL_RADS = 1.8     # yaw rate at full LookHorizontal
+AXIS_DEADZONE = 0.3      # vrchat ignores axes below this, snap up to it
+AXIS_CUTOFF = 0.15       # below this desired value just send 0
+
+PARAMS = [
+    "SpineFB", "SpineLR", "SpineTW",
+    "HeadNod", "HeadTilt", "HeadTurn",
+    "LArmUp", "LArmFB", "LArmTW", "LElbow", "LWristUD", "LWristIO",
+    "RArmUp", "RArmFB", "RArmTW", "RElbow", "RWristUD", "RWristIO",
+    "LLegFB", "LLegIO", "LLegTW", "LKnee", "LFootUD",
+    "RLegFB", "RLegIO", "RLegTW", "RKnee", "RFootUD",
+    "HipsY", "HipsPitch", "HipsRoll",
+]
+
+HELP = """
+  <text>              play that prompt (looped until you change it)
+  /once <text>        play once, then settle back to idle
+  /seq a | b | c      play back to back, advancing as each one lands
+  /seqloop a | b | c  same but hold the last step forever
+  /stop               back to idle
+  /reset              forget the rollout, respawn at the origin
+
+  /on  /off  /toggle  the FBT puppet itself
+  /loco               drive the avatar through the world, or walk in place
+  /status             what everything is currently doing
+  /help  /quit
+"""
+
+
+def snap_axis(v):
+    """vrchat input axes have a dead zone, snap small-but-real values to it."""
+    if abs(v) < AXIS_CUTOFF:
+        return 0.0
+    return math.copysign(min(1.0, max(AXIS_DEADZONE, abs(v))), v)
+
+
+class State:
+    def __init__(self):
+        self.target = {p: 0.0 for p in PARAMS}
+        self.current = {p: 0.0 for p in PARAMS}
+        self.vfwd = self.vside = self.vyaw = 0.0
+        self.got_frame = False
+        self.buffer = deque(maxlen=64)
+        self.frame_index = 0
+        self.play = None
+        self.frames = 0
+        self.last_frame_at = 0.0
+        self.enabled = True
+        self.loco = True
+        self.prompt = "(none)"
+        self.fps = 0.0
+
+
+def sample_frames(st, dt):
+    """the pose at the play position, linear between stored frames. the clock runs at the
+    frame rate and leans gently towards the delay target, so jitter does not show."""
+    if not st.buffer:
+        return st.target
+    oldest, latest = st.buffer[0][0], st.buffer[-1][0]
+    want = latest - INTERP_DELAY_FRAMES
+    if st.play is None or abs(want - st.play) > 12.0:
+        st.play = want
+    lean = max(-0.5, min(0.5, 0.5 * (want - st.play)))
+    st.play = max(float(oldest), min(float(latest), st.play + dt * FRAME_HZ * (1.0 + lean)))
+    i = int(math.floor(st.play)) - oldest
+    a = st.buffer[i][1]
+    b = st.buffer[min(i + 1, len(st.buffer) - 1)][1]
+    frac = st.play - math.floor(st.play)
+    return {p: a[p] + (b[p] - a[p]) * frac for p in a}
+
+
+async def sender(osc, st):
+    interval = 1.0 / SEND_HZ
+    last = time.monotonic()
+    sv = sh = sl = 0.0
+    running = False
+    while True:
+        now = time.monotonic()
+        dt = max(1e-3, now - last)
+        last = now
+        alpha = 1.0 - math.exp(-dt / SMOOTH_TAU)
+        beta = 1.0 - math.exp(-dt / LOCO_TAU)
+
+        if st.got_frame and st.enabled:
+            pose = sample_frames(st, dt)
+            for p in PARAMS:
+                st.current[p] += (pose.get(p, st.target[p]) - st.current[p]) * alpha
+                osc.send_message(PREFIX + p, float(st.current[p]))
+
+            if st.loco:
+                speed = math.hypot(st.vfwd, st.vside)
+                if running and speed < RUN_OFF_MPS:
+                    running = False
+                elif not running and speed > RUN_ON_MPS:
+                    running = True
+                full = RUN_FULL_MPS if running else WALK_FULL_MPS
+                sv += (st.vfwd / full - sv) * beta
+                sh += (st.vside / full - sh) * beta
+                sl += (st.vyaw / TURN_FULL_RADS - sl) * beta
+                osc.send_message("/input/Run", 1 if running else 0)
+                osc.send_message("/input/Vertical", float(snap_axis(sv)))
+                osc.send_message("/input/Horizontal", float(snap_axis(sh)))
+                osc.send_message("/input/LookHorizontal", float(max(-1.0, min(1.0, sl))))
+            else:
+                sv = sh = sl = 0.0
+                if running:
+                    running = False
+                    osc.send_message("/input/Run", 0)
+
+        left = interval - (time.monotonic() - now)
+        if left > 0.004:
+            await asyncio.sleep(left - 0.004)
+        while time.monotonic() - now < interval:
+            await asyncio.sleep(0)
+
+
+def zero_inputs(osc):
+    for a in ("Vertical", "Horizontal", "LookHorizontal"):
+        osc.send_message("/input/" + a, 0.0)
+    osc.send_message("/input/Run", 0)
+
+
+def split_steps(rest):
+    return [s.strip() for s in rest.split("|") if s.strip()]
+
+
+async def handle(ws, osc, st, line):
+    """returns False to quit."""
+    if not line:
+        return True
+    if not line.startswith("/"):
+        st.prompt = line
+        await ws.send(json.dumps({"type": "prompt", "text": line}))
+        print(f"  -> {line!r}")
+        return True
+
+    cmd, _, rest = line[1:].partition(" ")
+    cmd, rest = cmd.lower(), rest.strip()
+
+    if cmd in ("q", "quit", "exit"):
+        return False
+    if cmd in ("h", "help", "?"):
+        print(HELP)
+    elif cmd == "once":
+        if not rest:
+            print("  usage: /once <prompt>")
+        else:
+            st.prompt = rest + " (once)"
+            await ws.send(json.dumps({"type": "prompt", "text": rest, "once": True}))
+            print(f"  -> once {rest!r}")
+    elif cmd in ("seq", "seqloop"):
+        steps = split_steps(rest)
+        if len(steps) < 2:
+            print("  usage: /seq walks forward | sits down | waves")
+        else:
+            loop_last = cmd == "seqloop"
+            st.prompt = " -> ".join(steps) + (" (hold last)" if loop_last else "")
+            await ws.send(json.dumps({"type": "sequence", "steps": steps,
+                                      "loop_last": loop_last}))
+            print(f"  -> {len(steps)} steps{' holding the last' if loop_last else ''}")
+    elif cmd == "stop":
+        st.prompt = "(idle)"
+        await ws.send(json.dumps({"type": "stop"}))
+        print("  -> idle")
+    elif cmd == "reset":
+        st.prompt = "(idle)"
+        st.got_frame = False
+        st.buffer.clear()
+        st.play = None
+        await ws.send(json.dumps({"type": "reset"}))
+        print("  -> rollout reset (paused, send a prompt to start again)")
+    elif cmd in ("on", "off", "toggle"):
+        st.enabled = (cmd == "on") if cmd != "toggle" else not st.enabled
+        osc.send_message(PREFIX + "Enable", bool(st.enabled))
+        if not st.enabled:
+            zero_inputs(osc)
+        print(f"  -> puppet {'ON' if st.enabled else 'OFF'}")
+    elif cmd == "loco":
+        st.loco = not st.loco
+        if not st.loco:
+            zero_inputs(osc)
+        print(f"  -> locomotion {'ON (walks around)' if st.loco else 'OFF (walks in place)'}")
+    elif cmd in ("s", "status"):
+        age = time.monotonic() - st.last_frame_at if st.last_frame_at else -1
+        stale = "  STREAM STALLED" if age > 1.0 else ""
+        print(f"  puppet={'ON' if st.enabled else 'OFF'}  loco={'ON' if st.loco else 'OFF'}  "
+              f"{st.fps:.1f}fps  frames={st.frames}{stale}\n"
+              f"  prompt: {st.prompt}\n"
+              f"  HipsY={st.target['HipsY']:+.2f}  vfwd={st.vfwd:+.2f}m/s  vyaw={st.vyaw:+.2f}rad/s")
+    else:
+        print(f"  unknown command {cmd!r}, /help for the list")
+    return True
+
+
+if sys.platform == "win32":
+    # windows 默认定时器 15.6ms 一跳，60hz 发送会掉到 35hz 左右
+    import atexit
+    import ctypes
+    ctypes.windll.winmm.timeBeginPeriod(1)
+    atexit.register(ctypes.windll.winmm.timeEndPeriod, 1)
+
+
+async def main():
+    import websockets
+
+    import argparse
+    ap = argparse.ArgumentParser(description="interactive console for the FBT puppet")
+    ap.add_argument("server", nargs="?", default="127.0.0.1", help="motion server host")
+    ap.add_argument("--port", type=int, default=8765, help="motion server port")
+    ap.add_argument("--osc-host", default=OSC_IP)
+    ap.add_argument("--osc-port", type=int, default=OSC_PORT, help="VRChat OSC input port")
+    args = ap.parse_args()
+    uri = f"ws://{args.server}:{args.port}"
+    osc = SimpleUDPClient(args.osc_host, args.osc_port)
+    st = State()
+
+    print(f"connecting to {uri} ...")
+    try:
+        ws = await websockets.connect(uri, max_size=None)
+    except OSError as e:
+        print(f"could not reach the motion server ({e}).\n"
+              f"start it with wsl/server-kimodo.sh or wsl/server-ardy.sh (see README)")
+        return
+
+    async with ws:
+        hello = json.loads(await ws.recv())
+        globals()['FRAME_HZ'] = float(hello.get('fps') or FRAME_HZ)
+        print(f"connected: {hello.get('backend')}/{hello.get('model')} @{hello.get('fps')}fps")
+        osc.send_message(PREFIX + "Enable", True)
+        zero_inputs(osc)
+        print(HELP)
+
+        loop = asyncio.get_running_loop()
+        quit_ev = asyncio.Event()
+
+        def stdin_reader():
+            for raw in sys.stdin:
+                fut = asyncio.run_coroutine_threadsafe(
+                    handle(ws, osc, st, raw.strip()), loop)
+                try:
+                    if not fut.result(10):
+                        loop.call_soon_threadsafe(quit_ev.set)
+                        return
+                except Exception as e:
+                    print(f"  command failed: {e}")
+                print("> ", end="", flush=True)
+            loop.call_soon_threadsafe(quit_ev.set)
+
+        threading.Thread(target=stdin_reader, daemon=True).start()
+        send_task = asyncio.create_task(sender(osc, st))
+
+        log_path = os.environ.get("MOTION_LOG")
+        log_file = open(log_path, "a", encoding="utf-8") if log_path else None
+
+        async def receiver():
+            tick, last_tick = 0, time.monotonic()
+            async for raw in ws:
+                msg = json.loads(raw)
+                if log_file is not None and msg.get("type") == "frame":
+                    log_file.write(raw if isinstance(raw, str) else raw.decode("utf-8"))
+                    log_file.write("\n")
+                if msg.get("type") != "frame":
+                    continue
+                params = msg.get("params") or {}
+                for p in PARAMS:
+                    if p in params:
+                        st.target[p] = float(params[p])
+                st.vfwd = float(params.get("_vfwd", 0.0))
+                st.vside = float(params.get("_vside", 0.0))
+                st.vyaw = float(params.get("_vyaw", 0.0))
+                if params:
+                    st.frame_index += 1
+                    st.buffer.append((st.frame_index, dict(st.target)))
+                if not st.got_frame and params:
+                    st.current.update(st.target)  # snap to the first frame
+                    st.got_frame = True
+                st.frames += 1
+                st.last_frame_at = time.monotonic()
+                tick += 1
+                if tick >= 40:
+                    now = time.monotonic()
+                    st.fps = tick / max(1e-3, now - last_tick)
+                    tick, last_tick = 0, now
+
+        recv_task = asyncio.create_task(receiver())
+        print("> ", end="", flush=True)
+        try:
+            done, _ = await asyncio.wait(
+                [asyncio.create_task(quit_ev.wait()), recv_task],
+                return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            send_task.cancel()
+            recv_task.cancel()
+            zero_inputs(osc)
+            osc.send_message(PREFIX + "Enable", False)
+            print("\npuppet released, inputs zeroed")
+
+
+if __name__ == "__main__":
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        pass

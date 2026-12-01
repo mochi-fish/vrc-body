@@ -1,0 +1,52 @@
+第三方组件
+==========
+
+下面这些本仓一样都不带：不拷代码、不带权重、不带安装包。要用就自己下，下之前读它们各自的许可，
+是否接受、能不能用在你的场合由你自己判断。下面写的许可是我们读到的，以对方仓库和模型页上的为准。
+
+代码
+----
+
+ProjectGabriel-Remastered（HoppouAI）
+  https://github.com/HoppouAI/ProjectGabriel-Remastered
+  提交 ab5883be0cb12c3e75ff803609d6daec211cac4a（motion-server 分支）
+  GNU AGPL-3.0，另有第 7 条附加条款（"Gabriel" 这个人设的名字和身份不随代码授权）。
+  本仓是它的衍生作品，见 NOTICE。wsl/fetch.sh 取它。
+
+Kimodo（NVIDIA，nv-tlabs）
+  https://github.com/nv-tlabs/kimodo
+  提交 e1c219c99b4b94ba48be1fb6a1cbc64ecee4c954（包版本 1.0.0）
+  Apache License 2.0。server/kimodo_engine.py 在运行时 import 它。wsl/fetch.sh 取它。
+
+ARDY（NVIDIA，nv-tlabs）
+  https://github.com/nv-tlabs/ardy
+  提交 e706e27acc88070918308a10922b8f7174d0825e（包版本 0.2.0）
+  Apache License 2.0。上游的 ardy_engine.py 在运行时 import 它。wsl/fetch.sh 取它。
+
+模型权重（第一次运行时由 Hugging Face 下载到 HF_HOME，或你自己预先下好）
+------------------------------------------------------------------
+
+nvidia/Kimodo-SOMA-RP-v1.2
+  NVIDIA Open Model License。
+
+nvidia/ARDY-Core-RP-20FPS-Horizon8
+  NVIDIA Open Model License。
+
+文本编码器 Aero-Ex/KIMODO-Meta3_llm2vec_NF4
+  LLM2Vec 文本编码器的 NF4 量化版，底座是 meta-llama/Meta-Llama-3-8B-Instruct，
+  所以 Meta Llama 3 的许可（Meta Llama 3 Community License 和可接受使用政策）适用。
+  ARDY 和 Kimodo 两个引擎都用它；放在 motion_server/text_encoders/llm2vec_nf4
+  （ProjectGabriel-Remastered 的安装器放的位置），环境变量 KIMODO_TEXT_ENCODER 可以换。
+
+Python 包（自己装到 venv 里，见 README）
+-------------------------------------
+
+Windows 这边：python-osc（Unlicense），websockets（BSD-3-Clause）。
+WSL 这边：torch（BSD 风格），numpy（BSD-3-Clause），transformers（Apache-2.0），
+bitsandbytes（MIT），websockets（BSD-3-Clause），以及 Kimodo、ARDY 自己声明的依赖。
+
+别的
+----
+
+VRChat 客户端、VRChat SDK、Unity 编辑器：各按其条款，本仓只用 VRChat 官方提供的 OSC 接口，
+不修改客户端。驱动的 avatar 和从它量出来的表归 avatar 的主人，不在本仓里。

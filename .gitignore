@@ -1,0 +1,22 @@
+# 每个 avatar 自己量的东西：从 avatar 量出来，归 avatar 的主人，不进公开仓库
+/calib/ardy/arm_calib*.json
+/calib/kimodo/arm_calib*.json
+/calib/muscle_ranges*.json
+/calib/**/unity.log
+
+# 录的帧、渲染结果
+/frames/
+/renders/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# 本机的东西
+.env
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,4 @@
+# 一律 LF；Windows 的批处理用 CRLF。
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
