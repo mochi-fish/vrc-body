@@ -12,8 +12,8 @@ python vrc_body.py --server ws://127.0.0.1:8765 --osc-port 9000 --listen-port 0 
 |---|---|
 | `--server` | 动作服务器的 websocket 地址，缺省 `ws://127.0.0.1:8765` |
 | `--osc-host` | VRChat 所在的主机，缺省 `127.0.0.1` |
-| `--osc-port` | VRChat 收 OSC 的端口（VRChat 启动参数 `--osc=<收>:<主机>:<发>` 的第一个数，缺省 9000） |
-| `--listen-port` | VRChat 发回来的端口（缺省 9001）。给 0 就不听：接在用户自己那台上时用不着，听了还会抢掉用户别的 OSC 工具的包 |
+| `--osc-port` | 必填，身体这边没有缺省。VRChat 收 OSC 的端口（VRChat 启动参数 `--osc=<收>:<主机>:<发>` 的第一个数；VRChat 自己的缺省是 9000） |
+| `--listen-port` | 必填，身体这边没有缺省。VRChat 发回来的端口（`--osc` 的最后一个数；VRChat 自己的缺省是 9001）。给 0 就不听：接在用户自己那台上时用不着，听了还会抢掉用户别的 OSC 工具的包 |
 | `--loco` | 1：动作里的走动真的推着角色在世界里走（`/input/Vertical` 等）；0：原地做 |
 | `--allow-9000` | `--osc-port 9000` 时必须明确给。不给就报 `osc-port 9000 refused` 退出，什么都不发：测试或者配错时不会动到正开着的 VRChat |
 
