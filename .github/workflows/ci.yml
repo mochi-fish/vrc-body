@@ -3,12 +3,13 @@
 # Python 用 actions/setup-python 钉 3.13（本机测过的版本）。
 # 这个工作流还没在 GitHub 的运行器上跑过。
 #
-# 做四件事，都不碰 VRChat，也不往 9000、9001 发：
-#   1. 测试里没有 --allow-9000（测试一律走 18765、19010、19020 这些非默认端口）。
+# 做五件事，都不碰 VRChat，也不往 9000、9001 发：
+#   1. 测试和跑分里没有 --allow-9000（测试一律走 18765、19010、19020 这些非默认端口，跑分走随机空闲端口）。
 #   2. 没有被跟踪的 arm_calib*.json（calib/example/ 的合成表除外）：自己量的表不进公开仓，见 docs/new-avatar.md。
 #   3. tools/test_calib_example.py：合成标定表加载、反解，只要 numpy。
 #   4. tools/test_vrc_body_faults.py：自己在 127.0.0.1:18765 起假动作服务器，OSC 发到 127.0.0.1:19020。
 #      它的 OSC 接收端每个包一个线程，机器忙时偶尔漏一条断言；红了先重跑一次。
+#   5. tools/test_bench.py：bench/ 每一项用最小的量跑一遍，看格式和质量及格线。快慢不卡：运行器的速度不作数。
 # tools/test_vrc_body.py 要真的动作服务器，不在 CI 里跑。
 #
 # 钉住的版本（抄自 fish-sessionless 的 ci.yml）：
@@ -41,11 +42,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: 测试里没有 --allow-9000
+      - name: 测试和跑分里没有 --allow-9000
         run: |
           set -euo pipefail
-          if git grep -n -e '--allow-9000' -e 'allow_9000' -- 'tools/test_*.py'; then
-            echo "测试不许给 --allow-9000：测试一律走非默认端口（18765、19010、19020），不往 9000、9001 发。"
+          if git grep -n -e '--allow-9000' -e 'allow_9000' -- 'tools/test_*.py' 'bench/*.py'; then
+            echo "测试和跑分不许给 --allow-9000：一律走非默认端口，不往 9000、9001 发。"
             exit 1
           fi
           echo "没有"
@@ -82,3 +83,9 @@ jobs:
           PYTHONIOENCODING: utf-8
         run: |
           "$RUNNER_TEMP/venv/bin/python" -B tools/test_vrc_body_faults.py
+
+      - name: test_bench.py
+        env:
+          PYTHONIOENCODING: utf-8
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" -B tools/test_bench.py
