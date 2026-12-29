@@ -188,6 +188,7 @@ DSH ── local-bridge（vrc 工具发动作；说话走 im_send vrc:chatbox）
 | [`tools/`](tools/) | 标定、录制动作、离线角度差比对、OSC 观察工具与自动化测试 |
 | [`unity/`](unity/) | Unity 编辑器与运行时脚本：建骨架、逐格量表、离线无窗口渲染与实时预览 |
 | [`calib/`](calib/) | 两个动作模型的站姿基准（`rest_pose.json`）与合成示例表；你为自有 Avatar 实测的表放此目录，`.gitignore` 默认忽略不进公开仓库 |
+| [`bench/`](bench/) | 跑分：动得顺不顺、反应多快、看门狗准不准、标定反解差几度，能和基线比 |
 | [`docs/`](docs/) | **[进程间协议](docs/protocol.md)**、**[换 Avatar 与量表指南](docs/new-avatar.md)**、**[标定表格式规范](docs/calib-format.md)** |
 
 **常用环境变量速查**：
@@ -221,6 +222,10 @@ python -B tools/test_calib_example.py
 ```
 
 > 测试用的简易 OSC 接收端按每包一线程处理，机器高负载时偶发漏采单条断言；遇偶发失败请先单独重跑一次确认。
+
+### 跑分
+
+`python bench/run.py`（另需 numpy，一两分钟）真起身体进程，对着本机的假服务器量发送节奏、反应时间、CPU 占用和看门狗，再用合成 avatar 量标定反解的误差；OSC 只发往随机空闲端口，同样不碰 `9000`、`9001`。加 `--compare bench/baseline.json` 看有没有变差。每一项的意思和量不到什么见 **[`bench/README.md`](bench/README.md)**。
 
 ## ⚖️ 许可与第三方说明
 

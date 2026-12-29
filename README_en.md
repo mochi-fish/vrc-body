@@ -188,6 +188,7 @@ Requires an **NVIDIA GPU** with CUDA accessible inside WSL, plus `git` and **[uv
 | [`tools/`](tools/) | Calibration, motion recording, offline A/B comparison, OSC inspection utilities, and test suites |
 | [`unity/`](unity/) | Unity Editor & Runtime scripts: rig building, table measurement, batchmode rendering, live preview |
 | [`calib/`](calib/) | Rest-pose baselines (`rest_pose.json`) for both models plus synthetic examples; your measured avatar tables stay gitignored here |
+| [`bench/`](bench/) | Benchmarks: motion smoothness, reaction time, watchdog timing, and calibration solve error, comparable against a baseline |
 | [`docs/`](docs/) | **[Body Protocol](docs/protocol.md)**, **[New Avatar & Calibration Guide](docs/new-avatar.md)**, **[Calibration Table Schema](docs/calib-format.md)** (canonical Chinese) |
 
 **Common Environment Variables**:
@@ -219,6 +220,10 @@ python -B tools/test_calib_example.py
 ```
 
 > The lightweight test OSC receiver spawns one thread per packet; under heavy CPU load a single packet assertion may occasionally drop — re-run the test standalone first before suspecting a regression.
+
+### Benchmarks
+
+`python bench/run.py` (also needs numpy; one to two minutes) starts the real body process against local fakes and measures send cadence, reaction time, CPU use, and the watchdog, then measures calibration solve error on a synthetic avatar. OSC goes only to random free ports, never to `9000` or `9001`. Add `--compare bench/baseline.json` to see whether anything got worse. What each case means and what is not covered: **[`bench/README.md`](bench/README.md)** (Chinese).
 
 ## ⚖️ License & Third-Party Notices
 
