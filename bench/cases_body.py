@@ -107,7 +107,7 @@ def fault(kind):
             t0 = rig.body.op(op='free')
             time.sleep(0.1)
             rig.sink.awake.set()
-            time.sleep(1.5)  # 驱动着的时候每秒补发一次；放手要是也补，这么久够补一次了
+            time.sleep(1.5)  # 放手以后每秒补发一次，这么久够补一次了
         elif kind == 'stall':
             rig.server.stalled = True
             time.sleep(0.05)
@@ -150,6 +150,5 @@ def faults(ctx):
     return times + [
         quality('watchdog.handback', '上面这些事出完，身体确实交还了：开关关掉、不再走、没有多余的姿势', '%',
                 100.0 * sum(rest) / len(rest), len(rest), 100),
-        # 现在是 0：交还的包只发一次，丢了不补。及格线先放在 0，补上以后改成 100
-        quality('watchdog.game_hitch', '游戏卡住一秒没在收包，正好这时放手：缓过来以后身体有没有交还', '%', 100.0 * sum(hitch) / len(hitch), len(hitch), 0),
+        quality('watchdog.game_hitch', '游戏卡住一秒没在收包，正好这时放手：缓过来以后身体有没有交还', '%', 100.0 * sum(hitch) / len(hitch), len(hitch), 100),
     ]

@@ -41,7 +41,7 @@ python bench/run.py                                # 平时用，一两分钟
 | `watchdog.stall_stop`、`watchdog.stall_release` | 动作服务器卡住了，她还在往前走、还占着身体。定的是 0.5 秒停步、3 秒放手 |
 | `watchdog.server_gone`、`watchdog.bridge_gone` | 服务器或桥没了，她还占着身体。应该马上放手 |
 | `watchdog.handback` | 上面几种事出完，身体到底交还干净没有 |
-| `watchdog.game_hitch` | 游戏卡住一秒不收包（切世界、读盘），正好这时放手。交还的包只发一次，被挤掉了就没有第二次，她会一直往前走。**现在就是 0%**，及格线先放在 0，修好以后改成 100。真的 VRChat 卡住时收不收包没有验证过 |
+| `watchdog.game_hitch` | 游戏卡住一秒不收包（切世界、读盘），正好这时放手。那一下的包会被挤掉，所以放手以后 30 秒里每秒补发一次；不补的话是 0%，她会一直往前走。真的 VRChat 卡住时收不收包没有验证过 |
 
 **在假时钟里跑同一份 `vrc_body.py`**（`cases_clock.py`、`vclock.py`）。时间是拨出来的，几十秒的剧本一眨眼跑完，每次结果一模一样：
 

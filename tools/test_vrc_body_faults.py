@@ -171,6 +171,9 @@ ok(wait_ev(lambda e: e.get("ev") == "server" and e.get("up") is False, 4, t3) is
 t4 = time.monotonic()
 time.sleep(1.2)
 ok(len([1 for _, a in msgs("/avatar/parameters/FBT/Enable", t4) if a == (True,)]) == 0, "j) 交还以后不再补 Enable")
+# 交还那一下游戏可能正卡着没收包：之后还要再说一次
+ok(any(a == (False,) for _, a in msgs("/avatar/parameters/FBT/Enable", t4)) and any(a == (0.0,) for _, a in msgs("/input/Vertical", t4)),
+   "j2) 交还以后每秒补发一次 Enable=false 和走动归零")
 
 # 服务器断开
 server["mode"] = "normal"

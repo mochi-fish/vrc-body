@@ -46,6 +46,7 @@ RECONNECT_S = 3.0
 STALL_STOP_S = 0.5    # 这么久没有新帧：走动的输入归零
 STALL_FREE_S = 3.0    # 再久：身体交还给游戏
 STALL_FIRST_S = 10.0  # 刚开始做、还没收到第一帧时：生成第一段要时间，多等一会儿
+FREE_RESEND_S = 30.0  # 交还以后这么久之内每秒补发一次：游戏卡住（切世界、读盘）时发的包会丢
 
 PARAMS = [
     "SpineFB", "SpineLR", "SpineTW",
@@ -90,6 +91,7 @@ class Body:
         self.last_frame_at = 0.0
         self.enabled = False  # 只有桥要动作的时候这里才驱动身体
         self.enabled_at = 0.0
+        self.released_at = 0.0
         self.ws = None
         self.mode = "free"  # free | idle | motion
         self.motion = ""
@@ -109,7 +111,11 @@ class Body:
 
     def release(self):
         self.enabled = False
+        self.released_at = time.monotonic()
         self.vfwd = self.vside = self.vyaw = 0.0  # 下一次动作不能带着上一次没走完的步子
+        self.send_release()
+
+    def send_release(self):
         self.osc.send_message(PREFIX + "Enable", False)
         self.zero_inputs()
 
@@ -184,6 +190,10 @@ class Body:
             if self.enabled and now - last_enable >= 1.0:
                 # 换形象、换世界、重置形象都会把它清掉：驱动着的时候每秒补一次
                 self.osc.send_message(PREFIX + "Enable", True)
+                last_enable = now
+            elif not self.enabled and now - last_enable >= 1.0 and now - self.released_at < FREE_RESEND_S:
+                # 只发一次的话，正好碰上游戏没在收包，她就一直往前走。不一直补：身体已经是游戏的了，别老去碰它的输入
+                self.send_release()
                 last_enable = now
             # 看门狗：动作模型没给新帧。0.5 秒停步（姿势留着），再久就交还（还没收到第一帧时多等一会儿：生成第一段要时间）
             stale = False
