@@ -15,6 +15,7 @@ for name in list(os.environ):
 import argparse  # noqa: E402
 import json  # noqa: E402
 import shutil  # noqa: E402
+import signal  # noqa: E402
 import site  # noqa: E402
 import tempfile  # noqa: E402
 import traceback  # noqa: E402
@@ -56,6 +57,7 @@ def main():
 
     # 被测的代码会认主目录，一律指到临时目录。pip install --user 装的包也按主目录找，先记住原来在哪，不然身体进程起不来
     os.environ.setdefault('PYTHONUSERBASE', site.getuserbase())
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # 被 kill 时也走到下面的 finally，把临时目录删掉
     tmp = tempfile.mkdtemp(prefix='vrc-body-bench-')
     os.environ.update(HOME=tmp, USERPROFILE=tmp, VRC_BODY_WSL_HOME=tmp)
     try:
