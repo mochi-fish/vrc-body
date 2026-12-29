@@ -12,7 +12,7 @@ import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCHEMA = 'mochi-bench/1'
-REL_MARGIN = 0.30  # 速度慢出基线这么多（还要超过各用例自己的 noise）才算变慢
+REL_MARGIN = 0.30  # 速度慢出基线这么多才算变慢，还要超过各用例自己的 noise
 
 GROUPS = []  # (这一组会给出的 id, 函数)
 NOISE = {}   # id -> 绝对差在这以内不算变慢
@@ -130,15 +130,20 @@ def key(r):
     return r['id'], json.dumps(r['params'], sort_keys=True, ensure_ascii=False)
 
 
+def _best_too(r, b):
+    """最快的那次是不是也慢了。机器忙的时候中位数能翻一倍，最快的那次几乎不动。最快的那次比噪声线还小时看不出什么，只看中位数。"""
+    return b.get('min', 0.0) <= NOISE.get(r['id'], 0.0) or r['min'] - b['min'] > REL_MARGIN * b['min']
+
+
 def compare(now, base):
-    """返回 (要打印的行, 质量变差的条数, 速度变慢的条数)。按 id 和 params 对，速度比中位数；机器不一样时速度只列出来，不算变慢。"""
+    """返回 (要打印的行, 质量变差的条数, 速度变慢的条数)。按 id 和 params 对，速度比中位数和最快的一次；机器不一样时速度只列出来，不算变慢。"""
     lines, bad_quality, bad_speed = [], 0, 0
-    if base.get('schema') != SCHEMA:
-        raise SystemExit(f'基线不是 {SCHEMA}：{base.get("schema")}')
     same_env = now['env'] == base['env']
     if not same_env:
         diff = '；'.join(f'{k}：{base["env"].get(k)} → {v}' for k, v in now['env'].items() if base['env'].get(k) != v)
         lines.append(f'注意：和基线不是同一个环境（{diff}）。速度只供参考，不判快慢。')
+    if now['mode'] != base['mode']:
+        lines.append(f'注意：基线是 {base["mode"]} 那一档跑的，这次是 {now["mode"]}，量不一样的项对不上。')
     old = {key(r): r for r in base['results']}
     matched = 0
     for r in now['results']:
@@ -153,7 +158,7 @@ def compare(now, base):
             if worse > 0:
                 bad_quality += 1
                 mark = '质量变差'
-        elif worse > NOISE.get(r['id'], 0.0) and worse > REL_MARGIN * abs(was):
+        elif worse > NOISE.get(r['id'], 0.0) and worse > REL_MARGIN * abs(was) and _best_too(r, b):
             mark = '变慢' if same_env else '变慢（环境不同，仅供参考）'
             bad_speed += same_env
         pct = f'{(a - was) / abs(was) * 100:+.0f}%' if was else ''

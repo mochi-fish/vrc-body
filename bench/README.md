@@ -9,19 +9,19 @@ python bench/run.py                                # 平时用，一两分钟
 
 | 参数 | 做什么 |
 |---|---|
-| `--smoke` | 最小的量，十几秒。只看每一项都跑得起来、质量过得了及格线，快慢没有参考价值 |
+| `--smoke` | 最小的量，半分钟以内。只看每一项都跑得起来、质量过得了及格线，快慢没有参考价值 |
 | `--full` | 量大得多，十分钟左右 |
 | `--only <前缀>` | 只跑 id 以它开头的，如 `--only watchdog`、`--only calib.` |
-| `--list` | 列出有哪些 id |
 | `--json <文件>` | 结果写成 JSON（格式 `mochi-bench/1`） |
 | `--compare <基线.json>` | 跟以前的结果比 |
 | `--write-baseline` | 写成 `bench/baseline.json`。要在没别的活的机器上跑 |
 | `--strict-speed` | 速度变慢也算失败 |
 
-**怎么比**：`python bench/run.py --compare bench/baseline.json`。按 id 和括号里的参数对，所以 `--smoke` 的结果不会拿去和平时的比。
+**怎么比**：`python bench/run.py --compare bench/baseline.json`。按 id 和括号里的参数对。基线要用同一档跑出来的（都不带 `--smoke`、`--full`），不同档的量不一样，多半对不上，比的时候会提醒。
 
-- 质量（准不准）：比基线差一点就报，没到及格线也报，退出码 1。这些数每次跑都一样，变了就是代码改出来的。
-- 速度（快不快）：中位数慢了三成以上，并且超过这一项自己的噪声线，才标「变慢」；不影响退出码，除非给 `--strict-speed`。CPU、系统、Python 版本和基线不一样时只列出来，不判。
+- 质量（准不准）：比基线差一点就报，没到及格线也报，退出码 1。这些数每次跑都一样，变了就是代码改出来的。及格线写着 ≤ 的，是不能超过它。
+- 速度（快不快）：中位数和最快的一次都慢了三成以上，并且超过这一项自己的噪声线，才标「变慢」。只有中位数慢，多半是机器在忙别的（最快的一次本来就比噪声线还小时，只看中位数）。变慢不影响退出码，除非给 `--strict-speed`。CPU、系统、Python 版本和基线不一样时只列出来，不判。
+- 退出码 2 是参数不对，或者有哪一组没跑成（最后会列出来，上面有报错）。
 
 ## 安全
 
@@ -34,7 +34,7 @@ python bench/run.py                                # 平时用，一两分钟
 | id | 变差了会看到什么 |
 |---|---|
 | `body.send_rate`、`body.tick_jitter`、`body.late_ticks` | 动作发涩、一顿一顿。目标是每秒 60 次、每次间隔一样 |
-| `body.frame_to_osc` | 动作比服务器慢半拍。里面有一段是故意的：1.5 帧的缓冲和 20 毫秒的平滑，用来换顺滑 |
+| `body.frame_to_osc` | 身上的姿势比服务器慢半拍。里面有一段是故意的：1.5 帧的缓冲和 20 毫秒的平滑，用来换顺滑 |
 | `body.cpu_moving`、`body.cpu_free` | 和游戏抢 CPU。后一个是什么都没做、只是挂着的时候 |
 | `op.do_to_move`、`op.free_to_release` | 叫她动、叫她放手，要等多久 |
 | `chatbox.first_word` | 话说出口，头顶的字出来得慢 |
@@ -48,8 +48,8 @@ python bench/run.py                                # 平时用，一两分钟
 | id | 变差了会看到什么 |
 |---|---|
 | `motion.error`、`motion.amplitude`、`motion.shake` | 平滑滤波把动作改走样了、改没劲了、改抖了。`arrival=uneven` 是帧来得忽快忽慢、偶尔卡一下的时候。算法和 `tools/filter_sim.mjs` 一样，那个脚本是拿录好的帧比几种候选滤波用的，这里量真正在用的那一种 |
-| `loco.distance` | `--loco 1` 时脚底打滑：走的路和动作对不上。挪步（`shuffle`）那一档天生不准，因为输入小于 0.3 时 VRChat 不动，只能抬到 0.3 |
-| `watchdog.rules` | 看门狗该停不停，或者只是卡了一下就把身体放了 |
+| `loco.distance` | `--loco 1` 时脚底打滑：走的路、横着走的路（`sidestep`）、转的角度（`turn`）和动作对不上。挪步（`shuffle`）那一档天生不准，因为输入小于 0.3 时 VRChat 不动，只能抬到 0.3 |
+| `watchdog.rules` | 看门狗该停不停，或者只是卡了一下就把身体放了。0.5 秒、3 秒、10 秒是照 [`docs/protocol.md`](../docs/protocol.md) 写死的：真要改这几个数，两边和这里一起改 |
 | `chatbox.pacing` | 话漏了、乱了、发太快被 VRChat 吞了 |
 | `mute.rules` | 本来闭着的麦被按开了，或者没闭上却说闭上了 |
 
@@ -69,7 +69,7 @@ python bench/run.py                                # 平时用，一两分钟
 
 | id | 变差了会看到什么 |
 |---|---|
-| `engine.extra_wait` | 换动作时，除了模型生成，引擎自己又多等的时间。叫她做个动作，从开口到动起来 = `op.do_to_move` + 模型读提示和生成 + 这个 |
+| `engine.extra_wait` | 换动作时，除了模型生成，引擎自己又多等的时间。叫她做个动作，从开口到动起来大约是 `op.do_to_move` + 模型读提示和生成 + 这个 |
 | `engine.frozen` | 下一段还没生成好，她定在半空 |
 
 ## 量不到的
@@ -78,6 +78,7 @@ python bench/run.py                                # 平时用，一两分钟
 - 真模型生成要多久、动作好不好看（要 GPU）；ARDY 引擎；文本编码器。
 - 上游 `motion_server` 自己的部分：`retarget_core.py` 的时间和误差、发帧循环、几个 `patch_*.py` 打得上打不上。上游代码不在本仓。装好以后可以用 `tools/time_retarget.py`、`tools/solver_residual.py` 拿录好的动作量。
 - 真 avatar 准不准。合成的那具只能看出代码有没有变差，它的度数和厘米数不代表你的 avatar。真的要量表以后用 `tools/ab-round.sh` 渲染出来比。
+- 防止腿翻面、手腕抖的两个参数（`RETARGET_LEG_CONTINUITY`、`WRIST_MAX_STEP`）：合成的动作里用不上，关掉这里也看不出来。
 - Windows。身体平时跑在 Windows 上，那边的计时器和 Linux 不一样，`body.*` 要在那台机器上跑才算数。读进程 CPU 的 Windows 写法还没在 Windows 上试过；macOS 上没有 `body.cpu_*` 这两项。
 
 加一项：在对应的 `cases_*.py` 里用 `@group('<id>')` 登记，返回 `speed(...)` 或 `quality(...)`。先问一句「它变差了用户会看到什么」，答不上来就别加。`tools/test_bench.py` 会在 CI 里把每一项都用最小的量跑一遍，只卡质量，不卡快慢。

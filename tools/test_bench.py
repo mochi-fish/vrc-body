@@ -11,7 +11,9 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RUN = os.path.join(ROOT, 'bench', 'run.py')
 sys.path[:0] = [os.path.join(ROOT, 'bench')]
+import run  # noqa: E402, F401  import 它就把 bench/ 要的路径都配好了
 import harness  # noqa: E402
+import cases_body, cases_calib, cases_clock, cases_engine  # noqa: E402, E401, F401  登记各自的用例
 
 fails = 0
 
@@ -49,7 +51,7 @@ with tempfile.TemporaryDirectory() as tmp:
     ok(not bad, f'c) 每一项的格式（不对的：{bad}）')
     keys = [harness.key(r) for r in rep['results']]
     ok(len(set(keys)) == len(keys), 'd) id 加 params 不重复，跟基线对得上号')
-    declared = subprocess.run([sys.executable, '-B', RUN, '--list'], capture_output=True, text=True, encoding='utf-8', timeout=60).stdout.split()
+    declared = [i for ids, _ in harness.GROUPS for i in ids]
     # 读不到进程 CPU 的系统上（macOS）没有那两项
     missing = set(declared) - {r['id'] for r in rep['results']} - (set() if sys.platform in ('linux', 'win32') else {'body.cpu_moving', 'body.cpu_free'})
     ok(declared and not missing, f'e) 登记过的 id 都有结果（缺：{sorted(missing)}）')
@@ -64,18 +66,21 @@ with tempfile.TemporaryDirectory() as tmp:
         json.dump(worse, f)
     p = subprocess.run([sys.executable, '-B', RUN, '--smoke', '--only', 'mute', '--compare', base], capture_output=True, text=True, encoding='utf-8', timeout=60)
     ok(p.returncode == 1 and '质量变差' in p.stdout, 'f) 质量比基线差：报出来，退出码 1')
+    p = subprocess.run([sys.executable, '-B', RUN, '--compare', os.path.join(tmp, 'nothing.json')], capture_output=True, text=True, encoding='utf-8', timeout=60)
+    ok(p.returncode == 2, 'g) 基线文件不在：马上说，退出码 2，不白跑')
 
 harness.NOISE.update(fast=1.0, slow=1.0)
 
 
-def fake(cpu, **values):
-    return {'schema': harness.SCHEMA, 'env': {'cpu': cpu}, 'results': [
-        {'id': k, 'kind': 'speed', 'unit': 'ms', 'better': 'lower', 'n': 9, 'p50': v, 'p95': v, 'min': v, 'params': {}} for k, v in values.items()]}
+def fake(cpu, best=None, **values):
+    return {'schema': harness.SCHEMA, 'mode': 'default', 'env': {'cpu': cpu}, 'results': [
+        {'id': k, 'kind': 'speed', 'unit': 'ms', 'better': 'lower', 'n': 9, 'p50': v, 'p95': v, 'min': best or v, 'params': {}} for k, v in values.items()]}
 
 
-ok(harness.compare(fake('a', fast=1.5, slow=20), fake('a', fast=0.6, slow=10))[1:] == (0, 1), 'g) 速度：差得多但没过噪声线的不算，两样都过了才算变慢')
-ok(harness.compare(fake('a', slow=12), fake('a', slow=10))[1:] == (0, 0), 'h) 速度：慢 20% 不算')
+ok(harness.compare(fake('a', fast=1.5, slow=20), fake('a', fast=0.6, slow=10))[1:] == (0, 1), 'h) 速度：差得多但没过噪声线的不算，两样都过了才算变慢')
+ok(harness.compare(fake('a', slow=12), fake('a', slow=10))[1:] == (0, 0), 'i) 速度：慢 20% 不算')
+ok(harness.compare(fake('a', best=8, slow=20), fake('a', best=8, slow=10))[1:] == (0, 0), 'j) 速度：中位数慢了、最快的一次没慢，是机器在忙，不算')
 lines, *n = harness.compare(fake('b', slow=20), fake('a', slow=10))
-ok(n == [0, 0] and '不是同一个环境' in lines[0], 'i) 换了机器：提醒一句，速度不判')
+ok(n == [0, 0] and '不是同一个环境' in lines[0], 'k) 换了机器：提醒一句，速度不判')
 print(f'done, {fails} failed')
 sys.exit(1 if fails else 0)
