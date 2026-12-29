@@ -131,8 +131,8 @@ def key(r):
 
 
 def _best_too(r, b):
-    """最快的那次是不是也慢了。机器忙的时候中位数能翻一倍，最快的那次几乎不动。最快的那次比噪声线还小时看不出什么，只看中位数。"""
-    return b.get('min', 0.0) <= NOISE.get(r['id'], 0.0) or r['min'] - b['min'] > REL_MARGIN * b['min']
+    """最快的那次是不是也慢了。机器忙的时候中位数能翻一倍，最快的那次几乎不动。最快的那次比噪声线还小时看不出什么，只看中位数；越大越好的也只看中位数。"""
+    return r['better'] == 'higher' or b.get('min', 0.0) <= NOISE.get(r['id'], 0.0) or r['min'] - b['min'] > REL_MARGIN * b['min']
 
 
 def compare(now, base):
