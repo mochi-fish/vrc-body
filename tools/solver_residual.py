@@ -12,19 +12,17 @@ import numpy as np  # noqa: E402
 
 import arm_calib as ac  # noqa: E402
 
-c = ac.get()
-src = sys.argv[1]
-for fn in sorted(os.listdir(src)):
-    if not fn.endswith('.npz') or fn.startswith('00-'):
-        continue
-    m = np.load(os.path.join(src, fn))
+PARAMS = ('LArmUp', 'LArmFB', 'LArmTW', 'LElbow', 'RArmUp', 'RArmFB', 'RArmTW', 'RElbow')
+
+
+def residual(c, m):
+    """一段动作（joints、rotmats）逐帧解手臂。返回（上臂 u、前臂 f 差多少度，每个参数顶到头的帧数）。bench/cases_calib.py 也用它。"""
     st = {}
     res = {k: [] for k in ('Lu', 'Lf', 'Ru', 'Rf')}
-    sat = {k: 0 for k in ('LArmUp', 'LArmFB', 'LArmTW', 'LElbow', 'RArmUp', 'RArmFB', 'RArmTW', 'RElbow')}
-    n = m['joints'].shape[0]
-    for i in range(n):
-        J, Rm = m['joints'][i], m['rotmats'][i]
-        to_chest = c.c0 @ ac.FLIP @ Rm[ac.SPINE3].T
+    sat = dict.fromkeys(PARAMS, 0)
+    for J, Rm in zip(m['joints'], m['rotmats']):
+        # 和 ArmCalib.apply 一样：表里没有躯干时用 rest_pose.json 的胸口朝向
+        to_chest = c.c0 @ ac.FLIP @ Rm[ac.SPINE3].T if c.c0 is not None else ac.FLIP @ c.chest_rest @ Rm[ac.SPINE3].T
         for side, sh, el, wr, he in ac.ARMS:
             u = ac._norm(to_chest @ (J[el] - J[sh]))
             f = ac._norm(to_chest @ (J[wr] - J[el]))
@@ -34,5 +32,21 @@ for fn in sorted(os.listdir(src)):
             for name, v in (('ArmUp', a), ('ArmFB', b), ('ArmTW', tw), ('Elbow', elbow)):
                 if abs(v) > 0.98:
                     sat[side + name] += 1
-    row = ' '.join(f"{k}={np.mean(v):.1f}/{np.percentile(v, 95):.0f}/{np.max(v):.0f}" for k, v in res.items())
-    print(fn[:-4], row, {k: round(v * 100 / n) for k, v in sat.items() if v})
+    return res, sat
+
+
+def main():
+    c = ac.get()
+    src = sys.argv[1]
+    for fn in sorted(os.listdir(src)):
+        if not fn.endswith('.npz') or fn.startswith('00-'):
+            continue
+        m = np.load(os.path.join(src, fn))
+        res, sat = residual(c, m)
+        n = m['joints'].shape[0]
+        row = ' '.join(f"{k}={np.mean(v):.1f}/{np.percentile(v, 95):.0f}/{np.max(v):.0f}" for k, v in res.items())
+        print(fn[:-4], row, {k: round(v * 100 / n) for k, v in sat.items() if v})
+
+
+if __name__ == '__main__':
+    main()
