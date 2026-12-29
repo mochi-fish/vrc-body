@@ -49,7 +49,7 @@ python bench/run.py                                # 平时用，一两分钟
 |---|---|
 | `motion.error`、`motion.amplitude`、`motion.shake` | 平滑滤波把动作改走样了、改没劲了、改抖了。`arrival=uneven` 是帧来得忽快忽慢、偶尔卡一下的时候。算法和 `tools/filter_sim.mjs` 一样，那个脚本是拿录好的帧比几种候选滤波用的，这里量真正在用的那一种 |
 | `loco.distance` | `--loco 1` 时脚底打滑：走的路、横着走的路（`sidestep`）、转的角度（`turn`）和动作对不上。挪步（`shuffle`）那一档天生不准，因为输入小于 0.3 时 VRChat 不动，只能抬到 0.3 |
-| `watchdog.rules` | 看门狗该停不停，或者只是卡了一下就把身体放了。0.5 秒、3 秒、10 秒是照 [`docs/protocol.md`](../docs/protocol.md) 写死的：真要改这几个数，两边和这里一起改 |
+| `watchdog.rules` | 看门狗该停不停，或者只是卡了一下就把身体放了。0.5 秒、3 秒、10 秒是照 [`docs/protocol.md`](../docs/protocol.md) 写死的：真要改这几个数，代码、文档和这里一起改 |
 | `chatbox.pacing` | 话漏了、乱了、发太快被 VRChat 吞了 |
 | `mute.rules` | 本来闭着的麦被按开了，或者没闭上却说闭上了 |
 

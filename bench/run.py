@@ -31,7 +31,7 @@ def main():
         stream.reconfigure(encoding='utf-8')  # Windows 的控制台缺省不是 utf-8
     ap = argparse.ArgumentParser(description='vrc-body 的跑分')
     size = ap.add_mutually_exclusive_group()
-    size.add_argument('--smoke', action='store_true', help='最小的量，十几秒，只看每一项都跑得起来、过得了及格线')
+    size.add_argument('--smoke', action='store_true', help='最小的量，半分钟以内，只看每一项都跑得起来、过得了及格线')
     size.add_argument('--full', action='store_true', help='量大一些，几分钟')
     ap.add_argument('--only', default='', metavar='前缀', help='只跑 id 以它开头的')
     ap.add_argument('--json', metavar='文件', help='把结果写成 JSON')
