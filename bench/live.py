@@ -74,22 +74,17 @@ class MotionServer:
         self.sent = []  # (时间, 帧号)
         self.stalled = False
         self.ws = None
-        self.loop = asyncio.new_event_loop()
-        ready = threading.Event()
-        threading.Thread(target=self._run, args=(ready,), daemon=True).start()
-        if not ready.wait(10):
+        self.ready = threading.Event()
+        threading.Thread(target=asyncio.run, args=(self._serve(),), daemon=True).start()
+        if not self.ready.wait(10):
             raise RuntimeError('假动作服务器没起来')
 
-    def _run(self, ready):
-        asyncio.set_event_loop(self.loop)
-
-        async def main():
-            self.quit = asyncio.Event()
-            async with websockets.serve(self._handle, '127.0.0.1', 0) as srv:
-                self.port = safe_port(srv.sockets[0].getsockname()[1])
-                ready.set()
-                await self.quit.wait()
-        self.loop.run_until_complete(main())
+    async def _serve(self):
+        self.loop, self.quit = asyncio.get_running_loop(), asyncio.Event()
+        async with websockets.serve(self._handle, '127.0.0.1', 0) as srv:
+            self.port = safe_port(srv.sockets[0].getsockname()[1])
+            self.ready.set()
+            await self.quit.wait()
 
     async def _handle(self, ws):
         self.ws = ws
@@ -140,9 +135,10 @@ class BodyProcess:
         self.news = threading.Condition()
         self.p = subprocess.Popen(
             [sys.executable, '-B', BODY, '--server', f'ws://127.0.0.1:{server.port}', '--osc-port', str(safe_port(sink.port)), '--listen-port', '0', '--loco', '1'],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding='utf-8')
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding='utf-8')  # stderr 照样打出来：起不来时看得到为什么
         threading.Thread(target=self._read, daemon=True).start()
-        self.wait(lambda e: e['ev'] == 'server' and e['up'])
+        if not self.wait(lambda e: e['ev'] == 'server' and e['up'], 20):
+            raise RuntimeError(f'身体进程没连上假服务器，它说过的话：{self.events[-5:]}')
 
     def _read(self):
         for line in self.p.stdout:
@@ -150,10 +146,10 @@ class BodyProcess:
                 self.events.append(json.loads(line))
                 self.news.notify_all()
 
-    def wait(self, pred, secs=20):
+    def wait(self, pred, secs=8):
+        """等到它说一句满足条件的话。返回等没等到。"""
         with self.news:
-            if not self.news.wait_for(lambda: any(pred(e) for e in self.events), secs):
-                raise RuntimeError(f'等了 {secs} 秒没等到，身体说过的话：{self.events[-5:]}')
+            return self.news.wait_for(lambda: any(pred(e) for e in self.events), secs)
 
     def op(self, **kw):
         """发一条 op，返回发之前的时间。"""

@@ -11,7 +11,8 @@ from vclock import play
 
 PRE = vrc_body.PREFIX
 ENABLE, POSE, WALK = PRE + 'Enable', PRE + vrc_body.PARAMS[0], '/input/Vertical'
-TICK = 1.1 / vrc_body.SEND_HZ  # 最多晚这么久：动作只在一拍一拍上生效
+TICK = 1.1 / 60  # 最多晚这么久：动作只在一拍一拍上生效
+# 下面的秒数、速度都照 docs/protocol.md 和 VRChat 的规矩写死，不从 vrc_body 里拿：拿了的话，谁把 3 秒改成 30 秒这里也看不出来
 
 
 # ---- 平滑 ----
@@ -82,22 +83,26 @@ def smoothing(ctx):
 # ---- 走路 ----
 @group('loco.distance')
 def walking(ctx):
-    """走几秒再停下。按发出去的输入算走了多远（走满是 2 米每秒，跑满是 4），和动作里的比。"""
+    """走（或转）几秒再停下。按发出去的输入算走了多远：走满是 2 米每秒，跑满是 4，转满是 1.8 弧度每秒，和动作里的比。"""
     secs = ctx.pick(3, 6, 20)
     out = []
     # 挪步那一档天生不准：输入小于 0.3 VRChat 不动，身体把它抬到 0.3
-    for name, mps, floor in (('shuffle', 0.4, 60), ('stroll', 0.7, 10), ('walk', 1.4, 10), ('run', 3.2, 10)):
-        async def script(st, mps=mps):
+    for pace, key, addr, speed, floor in (('shuffle', '_vfwd', WALK, 0.4, 60), ('stroll', '_vfwd', WALK, 0.7, 10), ('walk', '_vfwd', WALK, 1.4, 10), ('run', '_vfwd', WALK, 3.2, 10),
+                                          ('sidestep', '_vside', '/input/Horizontal', 1.0, 10), ('turn', '_vyaw', '/input/LookHorizontal', 1.0, 10)):
+        async def script(st, key=key, speed=speed):
             await st.op(op='do', motion='walks')
             for i in range(int((secs + 2) * 30)):  # 走完再站 2 秒，让余下的步子走完
-                st.frame({'HipsY': 0.0, '_vfwd': mps if i < secs * 30 else 0.0})
+                st.frame({'HipsY': 0.0, key: speed if i < secs * 30 else 0.0})
                 await st.sleep(1 / 30)
         st = play(script)
-        walk, run = np.array(st.sent(WALK)), np.array(st.sent('/input/Run'))
-        full = np.where(run[:, 1] > 0, vrc_body.RUN_FULL_MPS, vrc_body.WALK_FULL_MPS)
-        went = (walk[:-1, 1] * full[:-1] * np.diff(walk[:, 0])).sum()
-        out.append(quality('loco.distance', '在世界里走的路程和动作里的差多少，差多了脚底打滑', '%', 100 * abs(went / (mps * secs) - 1), int(secs * 30), floor,
-                           better='lower', pace=name, mps=mps, seconds=secs))
+        push, run = np.array(st.sent(addr)), np.array(st.sent('/input/Run'))
+        if key == '_vyaw':
+            rate = push[:, 1] * 1.8
+        else:
+            rate = np.where(np.abs(push[:, 1]) < 0.3, 0.0, push[:, 1]) * np.where(run[:, 1] > 0, 4.0, 2.0)
+        went = (rate[:-1] * np.diff(push[:, 0])).sum()
+        out.append(quality('loco.distance', '在世界里走的路程（转的角度）和动作里的差多少，差多了脚底打滑', '%', 100 * abs(went / (speed * secs) - 1), int(secs * 30), floor,
+                           better='lower', pace=pace, speed=speed, seconds=secs))
     return out
 
 
@@ -127,11 +132,12 @@ def watchdog(ctx):
         ons = [t for t, v in st.sent(ENABLE) if v is True and t < last]
         zero = [t for t, v in st.sent(WALK, last) if v == 0.0]
         off = [t for t, v in st.sent(ENABLE, last) if v is False]
+        gone = off[0] if off else math.inf
         checks.extend([
             ('驱动着的时候开关每秒补一次', len(ons) >= 4 and max(np.diff(ons)) < 1.0 + TICK),
-            ('0.5 秒没新帧就停步，不早也不晚', within(zero, last, vrc_body.STALL_STOP_S)),
-            ('停步以后姿势还留着，到 3 秒才交还', within(off, last, vrc_body.STALL_FREE_S) and st.sent(POSE, off[0] - 2 * TICK) != []),
-            ('交还后不再发姿势、不再补开关', not st.sent(POSE, off[0] + 1e-6) and not [1 for t, v in st.sent(ENABLE, off[0]) if v is True]),
+            ('0.5 秒没新帧就停步，不早也不晚', within(zero, last, 0.5)),
+            ('停步以后姿势还留着，到 3 秒才交还', within(off, last, 3) and st.sent(POSE, gone - 2 * TICK) != []),
+            ('交还后不再发姿势、不再补开关', not st.sent(POSE, gone + 1e-6) and not [1 for t, v in st.sent(ENABLE, gone) if v is True]),
             ('告诉桥是卡住了，并且断开重连一次', bool(st.said('doing', last, reason='stall')) and st.links == 2),
         ])
     play(stall)
@@ -141,7 +147,7 @@ def watchdog(ctx):
         a = await stream(st, 3, _vfwd=1.5)
         await st.sleep(0.4)
         b = await stream(st, 1, _vfwd=1.5)
-        checks.append(('只卡 0.4 秒：脚步不断', min(v for t, v in st.sent(WALK, a) if t < b) > 0.5))
+        checks.append(('只卡 0.4 秒：脚步不断', min((v for t, v in st.sent(WALK, a) if t < b), default=0) > 0.5))
         await st.sleep(2.7)
         await stream(st, 3, _vfwd=1.5)
         checks.append(('卡 2.7 秒又好了：身体没交还，接着走', not st.said('doing', a, free=True) and st.sent(WALK)[-1][1] > 0.5))
@@ -151,7 +157,7 @@ def watchdog(ctx):
         t = st.now()
         await st.op(op='do', motion='walks')
         await st.sleep(11)
-        checks.append(('第一段要生成很久：等满 10 秒才交还', within(st.said('doing', t, reason='stall'), t, vrc_body.STALL_FIRST_S)))
+        checks.append(('第一段要生成很久：等满 10 秒才交还', within(st.said('doing', t, reason='stall'), t, 10)))
     play(slow_start)
 
     async def server_gone(st):

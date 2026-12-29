@@ -129,7 +129,7 @@ def scheduling(ctx):
                     break
                 if now - t > 60:
                     raise RuntimeError(f'60 秒了还没换到「{text}」')
-            took = next(dt for prompt, _, _, dt in reversed(engine.gen_log) if prompt == text)
+            took = next(dt for prompt, _, _, dt in engine.gen_log if prompt == text)  # 换过去的那一段，不是后面接着做的
             extra.append((now - t - took) * 1000)
             player.play(hold)  # 一直做这个动作：中间要接上好几段
         with engine._cv:

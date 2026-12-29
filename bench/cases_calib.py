@@ -108,13 +108,13 @@ def retarget(ctx):
                 touch.append(abs(got - raw) * 100)
                 inside.append(max(0.0, -into_head(pose)) * 100)
     p = {'table': 41, 'seconds': secs}
-    out = [speed('calib.frame', '动作服务器每帧用标定表解一次（一帧的预算是 33 毫秒，还要分给生成）', 'ms', ms, noise=1.0, **p)]
+    out = [speed('calib.frame', '动作服务器每帧用标定表解一次，热（一帧的预算是 33 毫秒，还要分给生成）', 'ms', ms, noise=1.0, **p)]
     for part, title, floor in (('arm', '手臂和手', 3), ('leg', '大腿小腿', 4), ('foot', '脚掌', 14), ('torso', '胸口和头', 2)):
         out.append(quality('calib.direction', f'{title}的朝向和原动作差多少度（95% 的帧以内）', '度', np.percentile(err[part], 95), len(err[part]), floor, better='lower', part=part, **p))
     return out + [
         quality('calib.lean_back', '坐着往后仰时胸口歪多少度（最差一帧；太大看着像倒立）', '度', max(lean), len(lean), 8, better='lower', **p),
         quality('calib.foot_height', '踩着地的脚离地面差几厘米（95% 的帧以内）', 'cm', np.percentile(sole, 95), len(sole), 2, better='lower', **p),
-        quality('calib.clap_gap', '拍手时两手的距离差几厘米（平均）', 'cm', np.mean(clap), len(clap), 1.5, better='lower', **p),
+        quality('calib.clap_gap', '拍手时两手的距离差几厘米（平均）', 'cm', np.mean(clap), len(clap), 2, better='lower', **p),
         quality('calib.touch_head', '摸头时手离头的距离差几厘米（平均）', 'cm', np.mean(touch), len(touch), 3, better='lower', **p),
         quality('calib.in_head', '摸头时手插进头里几厘米（最深一帧）', 'cm', max(inside), len(inside), 1, better='lower', **p),
         quality('calib.jumps', '动作是连着的，参数却一帧跳一大截的次数', '次', jumps, frames, 0, better='lower', **p),

@@ -222,13 +222,14 @@ def human(clip, t):
         j[sh + 3] = j[sh + 2] + 0.09 * norm(norm(j[sh + 2] - j[sh + 1]) + 0.35 * (chest @ np.array([-side * 0.3, 0.2, 1.0])))
     for s, side, hp in (('R', -1.0, 19), ('L', 1.0, 23)):
         x, y, z = c.get(s + 'foot', (0.10, 0.0, 0.0))  # 脚踝相对站立的位置，跟着整个人走和转
-        foot = yaw @ ry(side * 6 * RAD) @ rx(c.get(s + 'toe', 0.0))
+        leg = yaw @ ry(side * 6 * RAD) @ rx(c.get(s + 'toe', 0.0))  # 膝盖朝哪
+        foot = yaw @ ry(side * (6 * RAD + c.get('splay', 0.0))) @ rx(c.get(s + 'toe', 0.0))
         j[hp] = j[0] + hips @ np.array([side * 0.09, -0.03, 0.0])
-        j[hp + 1], j[hp + 2] = bones(j[hp], np.array([0, ANKLE_UP + y, c.get('z', 0.0)]) + yaw @ np.array([side * x, 0, z]), foot @ np.array([side * 0.08, 0.0, 1.0]), *RAW_LEG)
+        j[hp + 1], j[hp + 2] = bones(j[hp], np.array([0, ANKLE_UP + y, c.get('z', 0.0)]) + yaw @ np.array([side * x, 0, z]), leg @ np.array([side * 0.08, 0.0, 1.0]), *RAW_LEG)
         j[hp + 3] = j[hp + 2] + foot @ RAW_FOOT
         for k, a, b in ((hp, hp, hp + 1), (hp + 1, hp + 1, hp + 2)):
             down = norm(j[b] - j[a])
-            fwd = foot @ Z
+            fwd = leg @ Z
             fwd = norm(fwd - float(fwd @ down) * down)
             r[k] = np.stack([np.cross(-down, fwd), -down, fwd], axis=1)
         r[hp + 2] = r[hp + 3] = foot
@@ -289,12 +290,16 @@ def twist(t):
             'turn': .6 * wave(t, .4), 'nod': .3 * wave(t, .55), 'tilt': .2 * wave(t, .3), 'lift': -.02}
 
 
+def toes_out(t):  # 站直了，膝盖不动，两只脚尖往外撇再收回来
+    return {**idle(t), 'splay': .6 * (1 - math.cos(2 * math.pi * .4 * t)) / 2}
+
+
 def lounge(t):  # 坐着往后仰：骨盆后倾到脊柱补不回来，胸口还要立着
     k = (1 - math.cos(2 * math.pi * .25 * t)) / 2
     return {**idle(t), 'lift': -.42, 'pitch': -1.45 * k, 'bend': 1.40 * k, 'side': 0.0, 'Lfoot': (.12, 0, .35), 'Rfoot': (.12, 0, .35)}
 
 
-CLIPS = {f.__name__: f for f in (idle, walk, hello, reach, clap, pat_head, squat, twist, lounge)}
+CLIPS = {f.__name__: f for f in (idle, walk, hello, reach, clap, pat_head, squat, twist, toes_out, lounge)}
 
 
 def record(clip, seconds):
