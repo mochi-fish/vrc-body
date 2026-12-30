@@ -41,7 +41,7 @@ python bench/run.py                                # 平时用，一两分钟
 | `watchdog.stall_stop`、`watchdog.stall_release` | 动作服务器卡住了，她还在往前走、还占着身体。定的是 0.5 秒停步、3 秒放手 |
 | `watchdog.server_gone`、`watchdog.bridge_gone` | 服务器或桥没了，她还占着身体。应该马上放手 |
 | `watchdog.handback` | 上面几种事出完，身体到底交还干净没有 |
-| `watchdog.game_hitch` | 游戏卡住一秒不收包（切世界、读盘），正好这时放手。交还的包只发一次，被挤掉了就没有第二次，她会一直往前走。**现在就是 0%**，及格线先放在 0，修好以后改成 100。真的 VRChat 卡住时收不收包没有验证过 |
+| `watchdog.game_hitch` | 游戏卡住一秒不收包（切世界、读盘），正好这时放手。那一下的包会被挤掉，所以放手以后 30 秒里每秒补发一次；不补的话是 0%，她会一直往前走。真的 VRChat 卡住时收不收包没有验证过 |
 
 **在假时钟里跑同一份 `vrc_body.py`**（`cases_clock.py`、`vclock.py`）。时间是拨出来的，几十秒的剧本一眨眼跑完，每次结果一模一样：
 
@@ -49,6 +49,7 @@ python bench/run.py                                # 平时用，一两分钟
 |---|---|
 | `motion.error`、`motion.amplitude`、`motion.shake` | 平滑滤波把动作改走样了、改没劲了、改抖了。`arrival=uneven` 是帧来得忽快忽慢、偶尔卡一下的时候。算法和 `tools/filter_sim.mjs` 一样，那个脚本是拿录好的帧比几种候选滤波用的，这里量真正在用的那一种 |
 | `loco.distance` | `--loco 1` 时脚底打滑：走的路、横着走的路（`sidestep`）、转的角度（`turn`）和动作对不上。挪步（`shuffle`）那一档天生不准，因为输入小于 0.3 时 VRChat 不动，只能抬到 0.3 |
+| `body.idle_turns` | 她只是挂着，进程却在空转，和游戏抢 CPU。没在摆姿势时事件循环一拍转两圈就够，每秒 120 圈上下。真占了多少 CPU 看 `body.cpu_free`，那个随机器变，这个每次一样 |
 | `watchdog.rules` | 看门狗该停不停，或者只是卡了一下就把身体放了。0.5 秒、3 秒、10 秒是照 [`docs/protocol.md`](../docs/protocol.md) 写死的：真要改这几个数，代码、文档和这里一起改 |
 | `chatbox.pacing` | 话漏了、乱了、发太快被 VRChat 吞了 |
 | `mute.rules` | 本来闭着的麦被按开了，或者没闭上却说闭上了 |

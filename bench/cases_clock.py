@@ -106,6 +106,29 @@ def walking(ctx):
     return out
 
 
+# ---- 挂着不动 ----
+@group('body.idle_turns')
+def idling(ctx):
+    """没在摆姿势的时候，事件循环每秒转几圈。读 CPU 要看机器脸色，圈数每回都一样，能卡 CI。"""
+    secs = ctx.pick(5, 20, 60)
+    out = []
+
+    async def rest(st, state):
+        turns, t = st.turns(), st.now()
+        await st.sleep(secs)
+        out.append(quality('body.idle_turns', '没在摆姿势时事件循环每秒转几圈。一拍两圈（到点、接着往下跑）就够，多了是在空转，白占 CPU', '圈', (st.turns() - turns) / (st.now() - t), secs, 150,
+                           better='lower', state=state, seconds=secs))
+
+    async def script(st):
+        await rest(st, 'never')  # 起来以后还没动过
+        await st.op(op='do', motion='waves')
+        await stream(st, 2)
+        await st.op(op='free')
+        await rest(st, 'freed')
+    play(script)
+    return out
+
+
 # ---- 规矩：看门狗、聊天框、闭麦 ----
 async def stream(st, secs, **params):
     """每秒 30 帧地给，给 secs 秒。返回最后一帧的时间。"""

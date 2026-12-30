@@ -43,9 +43,11 @@ TURN_FULL_RADS = 1.8
 AXIS_DEADZONE = 0.3
 AXIS_CUTOFF = 0.15
 RECONNECT_S = 3.0
+CLOSE_S = 2.0         # 关连接时服务器这么久没回话（整个冻住了）就硬断
 STALL_STOP_S = 0.5    # 这么久没有新帧：走动的输入归零
 STALL_FREE_S = 3.0    # 再久：身体交还给游戏
 STALL_FIRST_S = 10.0  # 刚开始做、还没收到第一帧时：生成第一段要时间，多等一会儿
+FREE_RESEND_S = 30.0  # 交还以后这么久之内每秒补发一次：游戏卡住（切世界、读盘）时发的包会丢
 
 PARAMS = [
     "SpineFB", "SpineLR", "SpineTW",
@@ -74,9 +76,35 @@ def snap_axis(v):
     return math.copysign(min(1.0, max(AXIS_DEADZONE, abs(v))), v)
 
 
+def number(v, name):
+    """桥给的数。无穷大和 NaN 不收：gap 是无穷大的话，说话的循环永远睡在那一条上，后面的都出不来，也没人知道。"""
+    n = float(v)
+    if not math.isfinite(n):
+        raise ValueError(f"{name} 不是有限的数")
+    return n
+
+
+class Osc(SimpleUDPClient):
+    """发不出去（网断了、系统的发送缓冲满了）只当丢了一个包：UDP 本来就会丢，身体这边该补的都有补发。
+    抛出去的话发送循环、重连循环会整个停掉，看门狗就在里头：身体一直占着，没人放手。
+    出的错会返回（发出去了返回 None）：聊天框的话不补发，丢了哪一句得跟桥说。"""
+    complain_at = 0.0
+
+    def send_message(self, address, value):
+        try:
+            super().send_message(address, value)
+        except OSError as e:
+            now = time.monotonic()
+            if now >= self.complain_at:
+                self.complain_at = now + 30.0  # 一秒两千个包，不能每个都说
+                out("error", message=f"OSC 发不出去：{e}"[:200])
+            return e
+        return None
+
+
 class Body:
     def __init__(self, args):
-        self.osc = SimpleUDPClient(args.osc_host, args.osc_port)
+        self.osc = Osc(args.osc_host, args.osc_port)
         self.server_url = args.server
         self.loco = bool(args.loco)
         self.frame_hz = 20.0
@@ -90,6 +118,7 @@ class Body:
         self.last_frame_at = 0.0
         self.enabled = False  # 只有桥要动作的时候这里才驱动身体
         self.enabled_at = 0.0
+        self.released_at = -math.inf  # 还没交还过
         self.ws = None
         self.mode = "free"  # free | idle | motion
         self.motion = ""
@@ -109,7 +138,11 @@ class Body:
 
     def release(self):
         self.enabled = False
+        self.released_at = time.monotonic()
         self.vfwd = self.vside = self.vyaw = 0.0  # 下一次动作不能带着上一次没走完的步子
+        self.send_release()
+
+    def send_release(self):
         self.osc.send_message(PREFIX + "Enable", False)
         self.zero_inputs()
 
@@ -134,12 +167,10 @@ class Body:
     async def recheck_server(self):
         # 不给帧却还连着的那条连接不可信：先让它停下，再断开重连一次。连得上 server_loop 会重新报 up，连不上就报 down
         await self.reset_server()
-        ws = self.ws
+        # 先不认它再关：正在关的连接上 send 会一直等到关完，这时候来的 op（放手也是）全堵在后面
+        ws, self.ws = self.ws, None
         if ws is not None:
-            try:
-                await asyncio.wait_for(ws.close(), 2.0)
-            except Exception:
-                pass
+            await ws.close()
 
     async def send_server(self, msg):
         if self.ws is None:
@@ -185,6 +216,10 @@ class Body:
                 # 换形象、换世界、重置形象都会把它清掉：驱动着的时候每秒补一次
                 self.osc.send_message(PREFIX + "Enable", True)
                 last_enable = now
+            elif not self.enabled and now - last_enable >= 1.0 and now - self.released_at < FREE_RESEND_S:
+                # 只发一次的话，正好碰上游戏没在收包，她就一直往前走。不一直补：身体已经是游戏的了，别老去碰它的输入
+                self.send_release()
+                last_enable = now
             # 看门狗：动作模型没给新帧。0.5 秒停步（姿势留着），再久就交还（还没收到第一帧时多等一会儿：生成第一段要时间）
             stale = False
             if self.enabled:
@@ -218,10 +253,12 @@ class Body:
                     self.osc.send_message("/input/Vertical", float(snap_axis(sv)))
                     self.osc.send_message("/input/Horizontal", float(snap_axis(sh)))
                     self.osc.send_message("/input/LookHorizontal", float(max(-1.0, min(1.0, sl))))
+            # 睡觉会睡过头一点：在摆姿势时提前 4 毫秒醒，空转着等到点，不然看着一顿一顿。
+            # 没在摆姿势就不空转：她大半时间是挂着的，早一点晚一点没人看得出来，空转却一直占着一成多的核
             left = interval - (time.monotonic() - now)
-            if left > 0.004:
-                await asyncio.sleep(left - 0.004)
-            while time.monotonic() - now < interval:
+            precise = self.got_frame and self.enabled
+            await asyncio.sleep(max(0.0, left - 0.004 if precise else left))
+            while precise and time.monotonic() - now < interval:
                 await asyncio.sleep(0)
 
     async def server_loop(self):
@@ -230,7 +267,7 @@ class Body:
         while not self.quit_ev.is_set():
             err = "closed"
             try:
-                async with websockets.connect(self.server_url, max_size=None, open_timeout=5) as ws:
+                async with websockets.connect(self.server_url, max_size=None, open_timeout=5, close_timeout=CLOSE_S) as ws:
                     hello = json.loads(await ws.recv())
                     self.frame_hz = float(hello.get("fps") or self.frame_hz)
                     self.ws = ws
@@ -243,6 +280,8 @@ class Body:
                         if msg.get("type") != "frame" or not self.enabled:
                             continue  # 身体交还着的时候来的帧不要：不然下一次动作开头会先放一段旧的
                         params = msg.get("params") or {}
+                        if not all(math.isfinite(float(params.get(p, 0.0))) for p in (*PARAMS, "_vfwd", "_vside", "_vyaw")):
+                            continue  # 混进 NaN 的帧整个不要：平滑会把它一直带下去，后面的帧再好也坏着。一直是坏的，看门狗会交还
                         for p in PARAMS:
                             if p in params:
                                 self.target[p] = float(params[p])
@@ -324,11 +363,14 @@ class Body:
     async def chat_loop(self):
         while not self.quit_ev.is_set():
             item = await self.chat_q.get()
-            text = str(item.get("text", ""))
-            self.osc.send_message("/chatbox/input", [text, True, False])
+            err = self.osc.send_message("/chatbox/input", [item["text"], True, False])
             self.osc.send_message("/chatbox/typing", False)
-            out("chatbox_sent", id=item.get("id"))
-            await asyncio.sleep(max(1.5, float(item.get("gap") or 1.5)))
+            if err is None:
+                out("chatbox_sent", id=item["id"])
+            else:
+                # 每一句都说，不跟着上面 30 秒一次：两句至少隔 1.5 秒，刷不了屏
+                out("error", op="chatbox", id=item["id"], message=f"聊天框这一条没发出去：{err}"[:200])
+            await asyncio.sleep(max(1.5, item["gap"]))
 
     async def ensure_mute(self):
         if self.muted is None:
@@ -380,19 +422,26 @@ class Body:
         except json.JSONDecodeError:
             out("error", message="不是 JSON")
             return
+        if not isinstance(msg, dict):
+            out("error", message="不是一条 op")
+            return
         op = msg.get("op")
         try:
             if op == "do":
-                await self.do_motion(str(msg.get("motion", "")).strip(), msg.get("once", False), msg.get("seconds") or 0)
+                await self.do_motion(str(msg.get("motion", "")).strip(), msg.get("once", False), number(msg.get("seconds") or 0, "seconds"))
             elif op == "steps":
                 steps = [str(s).strip() for s in (msg.get("steps") or []) if str(s).strip()]
-                await self.do_steps(steps, msg.get("seconds_each"))
+                each = msg.get("seconds_each")
+                await self.do_steps(steps, number(each, "seconds_each") if each else None)
             elif op == "stop":
                 await self.do_stop()
             elif op == "free":
                 await self.do_free()
             elif op == "chatbox":
-                self.chat_q.put_nowait({"id": msg.get("id"), "text": msg.get("text", ""), "gap": msg.get("gap")})
+                # 在这里就收拾好：排队发的循环碰上发不了的一条会整个停掉，后面的话都出不来。
+                # 半个表情（按 UTF-16 截断的程序会截出来）编不成 UTF-8，去掉；NUL 在 OSC 里是结尾，新的 python-osc 见了就抛
+                text = str(msg.get("text", "")).encode("utf-8", "ignore").decode("utf-8").replace("\0", "")
+                self.chat_q.put_nowait({"id": msg.get("id"), "text": text, "gap": number(msg.get("gap") or 1.5, "gap")})
             elif op == "typing":
                 self.osc.send_message("/chatbox/typing", bool(msg.get("on")))
             elif op == "mute":
@@ -404,7 +453,8 @@ class Body:
             else:
                 out("error", message=f"unknown op {op!r}")
         except Exception as e:
-            out("error", op=op, message=str(e)[:200])
+            which = {"id": msg.get("id")} if op == "chatbox" else {}  # 哪一句没说成，桥要对得上
+            out("error", op=op, **which, message=str(e)[:200])
 
 
 if sys.platform == "win32":
@@ -434,9 +484,13 @@ async def main():
     lines = asyncio.Queue()
 
     def reader():
-        for raw in sys.stdin:
-            loop.call_soon_threadsafe(lines.put_nowait, raw.strip())
-        loop.call_soon_threadsafe(lines.put_nowait, None)
+        # 这个线程一停，「放手」和「桥没了」就都收不到，身体会一直占着。所以坏字节换掉接着读，真读不下去了也要说一声没了
+        try:
+            sys.stdin.reconfigure(errors="replace")
+            for raw in sys.stdin:
+                loop.call_soon_threadsafe(lines.put_nowait, raw.strip())
+        finally:
+            loop.call_soon_threadsafe(lines.put_nowait, None)
 
     threading.Thread(target=reader, daemon=True).start()
 
@@ -461,8 +515,12 @@ async def main():
         while not body.quit_ev.is_set():
             getter = asyncio.create_task(lines.get())
             stopper = asyncio.create_task(body.quit_ev.wait())
-            done, _ = await asyncio.wait([getter, stopper], return_when=asyncio.FIRST_COMPLETED)
+            done, _ = await asyncio.wait([getter, stopper, *tasks], return_when=asyncio.FIRST_COMPLETED)
             stopper.cancel()
+            for t in done.intersection(tasks):
+                # 这几个循环停了就是出了没料到的错。从这里抛出去：下面照样交还，进程退出，桥会重起一个。
+                # 不管它的话看门狗就悄悄没了，身体一直占着
+                t.result()
             if getter not in done:
                 getter.cancel()
                 break

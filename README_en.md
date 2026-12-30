@@ -219,8 +219,6 @@ python -B tools/test_calib_example.py
 .venv\Scripts\python -B tools\test_vrc_body.py
 ```
 
-> The lightweight test OSC receiver spawns one thread per packet; under heavy CPU load a single packet assertion may occasionally drop — re-run the test standalone first before suspecting a regression.
-
 ### Benchmarks
 
 `python bench/run.py` (also needs numpy; one to two minutes) starts the real body process against local fakes and measures send cadence, reaction time, CPU use, and the watchdog, then measures calibration solve error on a synthetic avatar. OSC goes only to random free ports, never to `9000` or `9001`. Add `--compare bench/baseline.json` to see whether anything got worse. What each case means and what is not covered: **[`bench/README.md`](bench/README.md)** (Chinese).

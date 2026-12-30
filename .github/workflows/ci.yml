@@ -8,7 +8,6 @@
 #   2. 没有被跟踪的 arm_calib*.json（calib/example/ 的合成表除外）：自己量的表不进公开仓，见 docs/new-avatar.md。
 #   3. tools/test_calib_example.py：合成标定表加载、反解，只要 numpy。
 #   4. tools/test_vrc_body_faults.py：自己在 127.0.0.1:18765 起假动作服务器，OSC 发到 127.0.0.1:19020。
-#      它的 OSC 接收端每个包一个线程，机器忙时偶尔漏一条断言；红了先重跑一次。
 #   5. tools/test_bench.py：bench/ 每一项用最小的量跑一遍，看格式和质量及格线。快慢不卡：运行器的速度不作数。
 # tools/test_vrc_body.py 要真的动作服务器，不在 CI 里跑。
 #

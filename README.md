@@ -221,8 +221,6 @@ python -B tools/test_calib_example.py
 .venv\Scripts\python -B tools\test_vrc_body.py
 ```
 
-> 测试用的简易 OSC 接收端按每包一线程处理，机器高负载时偶发漏采单条断言；遇偶发失败请先单独重跑一次确认。
-
 ### 跑分
 
 `python bench/run.py`（另需 numpy，一两分钟）真起身体进程，对着本机的假服务器量发送节奏、反应时间、CPU 占用和看门狗，再用合成 avatar 量标定反解的误差；OSC 只发往随机空闲端口，同样不碰 `9000`、`9001`。加 `--compare bench/baseline.json` 看有没有变差。每一项的意思和量不到什么见 **[`bench/README.md`](bench/README.md)**。

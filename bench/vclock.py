@@ -17,8 +17,10 @@ SPIN = 0.0001  # 事件循环空转一圈算 0.1 毫秒。sender 最后几毫秒
 
 class _Selector(selectors.DefaultSelector):
     now = 1000.0
+    turns = 0  # 事件循环转了几圈。空转着等，这个数就会涨得很快
 
     def select(self, timeout=None):
+        self.turns += 1
         # 没有真的网络可等：睡多久就把钟拨多久
         self.now += max(timeout or 0.0, SPIN)
         return super().select(0)
@@ -37,6 +39,7 @@ class Stage:
     """剧本能用的东西。now()、sleep()、op() 都按假时钟走。"""
     def __init__(self, loop, fps):
         self.now, self.sleep, self.fps = loop.time, asyncio.sleep, fps
+        self.turns = lambda: loop._clock.turns
         self.osc = []      # (时间, 地址, 值)：身体发给 VRChat 的
         self.events = []   # (时间, ev, 字段)：身体说给桥的
         self.asked = []    # (时间, 消息)：身体发给动作服务器的
