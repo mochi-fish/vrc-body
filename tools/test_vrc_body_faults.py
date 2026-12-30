@@ -80,8 +80,10 @@ time.sleep(0.5)
 events = []
 
 
-def start(extra=()):
-    p = subprocess.Popen([sys.executable, BODY, "--server", f"ws://127.0.0.1:{WS_PORT}", "--osc-port", str(OSC_PORT), "--listen-port", "0", *extra],
+def start(extra=(), sabotage=None):
+    # sabotage：起来之前先在 vrc_body 里动点手脚的代码，用来弄出平时等不来的错
+    run = [BODY] if sabotage is None else ["-B", "-c", f"import asyncio, sys\nsys.path.insert(0, {ROOT!r})\nimport vrc_body\n{sabotage}\nasyncio.run(vrc_body.main())"]
+    p = subprocess.Popen([sys.executable, *run, "--server", f"ws://127.0.0.1:{WS_PORT}", "--osc-port", str(OSC_PORT), "--listen-port", "0", *extra],
                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8")
 
     def read():
@@ -180,6 +182,48 @@ except subprocess.TimeoutExpired:
     p.kill()
 ok(p.returncode is not None and time.perf_counter() - t6 < 4, f"n) quit 很快退出（{time.perf_counter() - t6:.1f} 秒）")
 ok(any(a == (False,) for _, a in msgs("/avatar/parameters/FBT/Enable", t6)), "o) 退出前交还")
+
+# OSC 有一阵发不出去（网断了）：只当丢了包，通了接着动，看门狗也还在
+seen = len(events)
+t7 = time.perf_counter()
+p = start(("--loco", "1"), """
+from pythonosc.udp_client import UDPClient
+real, n = UDPClient.send, 0
+def send(self, content):
+    global n
+    n += 1
+    if 1000 <= n < 3000:  # 动起来以后一秒两千个包，断大约一秒
+        raise OSError(101, "Network is unreachable")
+    real(self, content)
+UDPClient.send = send
+""")
+wait_ev(lambda e: e.get("ev") == "server" and e.get("up"), 10, t7)
+send(p, op="do", motion="walks forward")
+told = wait_ev(lambda e: e.get("ev") == "error" and "OSC" in e.get("message", ""), 8, t7)
+time.sleep(2.0)
+t8 = time.perf_counter()
+time.sleep(0.5)
+ok(told is not None and len([1 for t, e in events[seen:] if e.get("ev") == "error"]) == 1, f"p) OSC 发不出去：告诉桥，只说一次（{told}）")
+ok(len(msgs("/avatar/parameters/FBT/RArmUp", t8)) > 10, "q) 通了以后接着动")
+server["mode"] = "stall"
+ok(wait_ev(lambda e: e.get("ev") == "doing" and e.get("reason") == "stall", 6, t8) is not None and any(a == (False,) for _, a in msgs("/avatar/parameters/FBT/Enable", t8)),
+   "r) 看门狗还在：没新帧照样交还")
+server["mode"] = "normal"
+send(p, op="quit")
+p.wait(10)
+
+# 发送循环碰上没料到的错：不能悄悄停了还占着身体。交还、退出，桥会重起一个
+t9 = time.perf_counter()
+p = start(("--loco", "1"), "vrc_body.Body.sample = None")
+wait_ev(lambda e: e.get("ev") == "server" and e.get("up"), 10, t9)
+send(p, op="do", motion="walks forward")
+try:
+    p.wait(5)
+except subprocess.TimeoutExpired:
+    pass
+enable = [a for _, a in msgs("/avatar/parameters/FBT/Enable", t9)]
+ok(p.poll() not in (None, 0) and (True,) in enable and enable[-1] == (False,), f"s) 发送循环自己出了错：身体交还，进程退出（退出码 {p.poll()}）")
+p.kill()
 sink.close()
 print(f"done, {fails} failed")
 sys.exit(1 if fails else 0)

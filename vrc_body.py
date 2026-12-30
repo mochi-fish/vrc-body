@@ -75,9 +75,24 @@ def snap_axis(v):
     return math.copysign(min(1.0, max(AXIS_DEADZONE, abs(v))), v)
 
 
+class Osc(SimpleUDPClient):
+    """发不出去（网断了、系统的发送缓冲满了）只当丢了一个包：UDP 本来就会丢，该补的都有补发。
+    抛出去的话发送循环、重连循环会整个停掉，看门狗就在里头：身体一直占着，没人放手。"""
+    complain_at = 0.0
+
+    def send_message(self, address, value):
+        try:
+            super().send_message(address, value)
+        except OSError as e:
+            now = time.monotonic()
+            if now >= self.complain_at:
+                self.complain_at = now + 30.0  # 一秒两千个包，不能每个都说
+                out("error", message=f"OSC 发不出去：{e}"[:200])
+
+
 class Body:
     def __init__(self, args):
-        self.osc = SimpleUDPClient(args.osc_host, args.osc_port)
+        self.osc = Osc(args.osc_host, args.osc_port)
         self.server_url = args.server
         self.loco = bool(args.loco)
         self.frame_hz = 20.0
@@ -473,8 +488,12 @@ async def main():
         while not body.quit_ev.is_set():
             getter = asyncio.create_task(lines.get())
             stopper = asyncio.create_task(body.quit_ev.wait())
-            done, _ = await asyncio.wait([getter, stopper], return_when=asyncio.FIRST_COMPLETED)
+            done, _ = await asyncio.wait([getter, stopper, *tasks], return_when=asyncio.FIRST_COMPLETED)
             stopper.cancel()
+            for t in done.intersection(tasks):
+                # 这几个循环停了就是出了没料到的错。从这里抛出去：下面照样交还，进程退出，桥会重起一个。
+                # 不管它的话看门狗就悄悄没了，身体一直占着
+                t.result()
             if getter not in done:
                 getter.cancel()
                 break
