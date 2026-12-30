@@ -8,12 +8,13 @@ import sys
 import threading
 import time
 
-from pythonosc.dispatcher import Dispatcher
-from pythonosc.osc_server import ThreadingOSCUDPServer
 from pythonosc.udp_client import SimpleUDPClient
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-BODY = os.path.join(os.path.dirname(HERE), "vrc_body.py")
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BODY = os.path.join(ROOT, "vrc_body.py")
+sys.path[:0] = [os.path.join(ROOT, "bench"), ROOT]
+from live import OscSink  # noqa: E402
+
 OUT_PORT, IN_PORT = 19010, 19011
 fails = 0
 
@@ -25,19 +26,8 @@ def ok(cond, msg):
         fails += 1
 
 
-got = []  # (t, address, args)
-lock = threading.Lock()
-
-
-def on_any(addr, *args):
-    with lock:
-        got.append((time.monotonic(), addr, args))
-
-
-disp = Dispatcher()
-disp.set_default_handler(on_any)
-osc_server = ThreadingOSCUDPServer(("127.0.0.1", OUT_PORT), disp)
-threading.Thread(target=osc_server.serve_forever, daemon=True).start()
+sink = OscSink(4 << 20, OUT_PORT)
+msgs = sink.args
 vrchat = SimpleUDPClient("127.0.0.1", IN_PORT)
 
 events = []
@@ -50,9 +40,9 @@ def start(extra=()):
     def read():
         for line in p.stdout:
             try:
-                events.append((time.monotonic(), json.loads(line)))
+                events.append((time.perf_counter(), json.loads(line)))
             except json.JSONDecodeError:
-                events.append((time.monotonic(), {"ev": "garbage", "line": line}))
+                events.append((time.perf_counter(), {"ev": "garbage", "line": line}))
     threading.Thread(target=read, daemon=True).start()
     return p
 
@@ -63,18 +53,13 @@ def send(p, **op):
 
 
 def wait_ev(pred, secs):
-    end = time.monotonic() + secs
-    while time.monotonic() < end:
+    end = time.perf_counter() + secs
+    while time.perf_counter() < end:
         for _, e in list(events):
             if pred(e):
                 return e
         time.sleep(0.05)
     return None
-
-
-def msgs(addr, since=0.0):
-    with lock:
-        return [(t, a) for t, ad, a in got if ad == addr and t >= since]
 
 
 # 9000 拒绝
@@ -87,11 +72,11 @@ time.sleep(0.3)
 ok(any(a == (False,) for _, a in msgs("/avatar/parameters/FBT/Enable")), "c) 一开始身体是游戏自己的（FBT/Enable false）")
 up = wait_ev(lambda e: e.get("ev") == "server" and e.get("up") is True, 15)
 ok(up is not None and up.get("fps") == 30, f"d) 连上本机动作服务器（{up}）")
-t_before = time.monotonic()
+t_before = time.perf_counter()
 time.sleep(1.0)
 ok(len(msgs(PREFIX := "/avatar/parameters/FBT/SpineFB", t_before)) == 0, "e) 没要动作时不发骨骼参数（服务器暂停着）")
 
-t_do = time.monotonic()
+t_do = time.perf_counter()
 send(p, op="do", motion="a person waves with the right hand")
 ok(wait_ev(lambda e: e.get("ev") == "doing" and e.get("motion") == "a person waves with the right hand", 5) is not None, "f) do 回报在做")
 time.sleep(4.0)
@@ -105,7 +90,7 @@ st = wait_ev(lambda e: e.get("ev") == "status", 3)
 ok(st is not None and st.get("mode") == "motion" and st.get("server") is True, f"i) status 说得清在做什么（{st}）")
 
 # 聊天框：两条之间隔 gap
-t_chat = time.monotonic()
+t_chat = time.perf_counter()
 send(p, op="chatbox", id=1, text="你好，这是第一条", gap=2.0)
 send(p, op="chatbox", id=2, text="第二条", gap=1.5)
 wait_ev(lambda e: e.get("ev") == "chatbox_sent" and e.get("id") == 2, 6)
@@ -118,14 +103,14 @@ vrchat.send_message("/avatar/change", "avtr_test_123")
 vrchat.send_message("/avatar/parameters/MuteSelf", False)
 ok(wait_ev(lambda e: e.get("ev") == "avatar" and e.get("id") == "avtr_test_123", 3) is not None, "l) 换形象报上来")
 ok(wait_ev(lambda e: e.get("ev") == "mute" and e.get("muted") is False, 3) is not None, "m) 麦开着报上来")
-t_mute = time.monotonic()
+t_mute = time.perf_counter()
 send(p, op="mute")
 time.sleep(0.5)
 voice = [a for _, a in msgs("/input/Voice", t_mute)]
 ok(voice[:2] == [(1,), (0,)], f"n) 麦开着时按一下 Voice（1 再 0）：{voice}")
 vrchat.send_message("/avatar/parameters/MuteSelf", True)
 ok(wait_ev(lambda e: e.get("ev") == "mute" and e.get("muted") is True and "reported" not in e, 5) is not None, "o) 按完等到 VRChat 报静音，才说静音了")
-t_mute2 = time.monotonic()
+t_mute2 = time.perf_counter()
 send(p, op="mute")
 time.sleep(0.6)
 ok(len(msgs("/input/Voice", t_mute2)) == 0, "p) 已经静音就不再按（按了会打开）")
@@ -135,19 +120,19 @@ send(p, op="do", motion="a person claps", seconds=1.5)
 ok(wait_ev(lambda e: e.get("ev") == "doing" and e.get("stopped") is True, 5) is not None, "q) seconds 到了自己回到站着")
 
 # free：交还身体
-t_free = time.monotonic()
+t_free = time.perf_counter()
 send(p, op="free")
 ok(wait_ev(lambda e: e.get("ev") == "doing" and e.get("free") is True, 3) is not None, "r) free 回报交还了")
 time.sleep(0.5)
 ok(any(a == (False,) for _, a in msgs("/avatar/parameters/FBT/Enable", t_free)) and any(a == (0.0,) for _, a in msgs("/input/Vertical", t_free)), "s) free 关掉 FBT/Enable、输入归零")
-t_after = time.monotonic()
+t_after = time.perf_counter()
 time.sleep(1.0)
 ok(len(msgs("/avatar/parameters/FBT/RArmUp", t_after)) == 0, "t) 交还以后不再发骨骼参数")
 
 # 桥没了（stdin 断）：交还身体、退出
 send(p, op="do", motion="a person waves")
 time.sleep(1.0)
-t_close = time.monotonic()
+t_close = time.perf_counter()
 p.stdin.close()
 try:
     p.wait(10)
@@ -156,6 +141,6 @@ except subprocess.TimeoutExpired:
 ok(p.returncode is not None, "u) stdin 断了就退出")
 ok(any(a == (False,) for _, a in msgs("/avatar/parameters/FBT/Enable", t_close)) and any(e.get("ev") == "bye" for _, e in events), "v) 退出前交还身体")
 ok(not any(e.get("ev") == "garbage" for _, e in events), "w) stdout 只有 JSON 行")
-osc_server.shutdown()
+sink.close()
 print(f"done, {fails} failed")
 sys.exit(1 if fails else 0)

@@ -30,13 +30,14 @@ def safe_port(port):
 
 
 class OscSink:
-    """收身体发出来的 OSC。awake 清掉时不收包，装作游戏卡住了；buffer 是系统替它攒着的字节数。"""
-    def __init__(self, buffer):
+    """收身体发出来的 OSC。awake 清掉时不收包，装作游戏卡住了；buffer 是系统替它攒着的字节数，port 不给就随机挑一个空闲的。
+    只用一个线程收：一个包一个线程的话，机器一忙先到的包会后记上，时间和先后都不作数。"""
+    def __init__(self, buffer, port=0):
         self.awake = threading.Event()
         self.awake.set()
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, buffer)
-        self.sock.bind(('127.0.0.1', 0))
+        self.sock.bind(('127.0.0.1', safe_port(port)))
         self.port = safe_port(self.sock.getsockname()[1])
         self.raw = []
         threading.Thread(target=self._run, daemon=True).start()
@@ -59,6 +60,16 @@ class OscSink:
             m = OscMessage(data)
             out.append((t, m.address, m.params[0] if m.params else None))
         return out
+
+    def args(self, addr, since=0.0):
+        """since 以后发到 addr 的 [(时间, 全部参数)]。只拆这一个地址的包。"""
+        # 先给自己发一个记号等它到：排在它前面的就都收进来了，机器再忙也不会漏看已经发出来的包
+        seen, mark, end = len(self.raw), b'mark', time.perf_counter() + 5
+        self.sock.sendto(mark, ('127.0.0.1', self.port))
+        while not any(d == mark for _, d in self.raw[seen:]) and time.perf_counter() < end:
+            time.sleep(0.005)
+        head = addr.encode() + b'\0'
+        return [(t, tuple(OscMessage(d).params)) for t, d in list(self.raw) if t >= since and d.startswith(head)]
 
     def close(self):
         # 光 close 叫不醒 Linux 上正堵着的 recv：先给自己发一个空包
