@@ -1,9 +1,9 @@
 {
  "schema": "mochi-bench/1",
  "repo": "vrc-body",
- "commit": "24b70baa1d9b1fe94c871ac8f631c3fd0730387b",
+ "commit": "5e3f842ed4314a12ee3e6f12dbb4330aeb82cb4b",
  "dirty": false,
- "date": "2026-12-30T01:32:06+00:00",
+ "date": "2026-12-30T05:40:17+00:00",
  "env": {
   "runtime": "python 3.13.18",
   "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
@@ -18,7 +18,7 @@
    "kind": "speed",
    "unit": "Hz",
    "better": "higher",
-   "value": 59.993,
+   "value": 59.992,
    "n": 899,
    "params": {
     "fps": 30,
@@ -32,8 +32,8 @@
    "unit": "ms",
    "better": "lower",
    "n": 899,
-   "p50": 0.029,
-   "p95": 0.099,
+   "p50": 0.032,
+   "p95": 0.112,
    "min": 0.0,
    "params": {
     "fps": 30,
@@ -60,9 +60,9 @@
    "unit": "ms",
    "better": "lower",
    "n": 900,
-   "p50": 68.431,
-   "p95": 69.744,
-   "min": 66.751,
+   "p50": 67.215,
+   "p95": 68.534,
+   "min": 65.322,
    "params": {
     "fps": 30,
     "seconds": 15
@@ -75,9 +75,9 @@
    "unit": "ms",
    "better": "lower",
    "n": 10,
-   "p50": 0.619,
-   "p95": 0.719,
-   "min": 0.47,
+   "p50": 0.709,
+   "p95": 0.985,
+   "min": 0.502,
    "params": {
     "fps": 30,
     "seconds": 15
@@ -89,7 +89,7 @@
    "kind": "speed",
    "unit": "%",
    "better": "lower",
-   "value": 22.0,
+   "value": 23.066,
    "n": 1,
    "params": {
     "fps": 30,
@@ -102,7 +102,7 @@
    "kind": "speed",
    "unit": "%",
    "better": "lower",
-   "value": 14.999,
+   "value": 1.0,
    "n": 1,
    "params": {
     "seconds": 4
@@ -115,9 +115,9 @@
    "unit": "ms",
    "better": "lower",
    "n": 40,
-   "p50": 11.099,
-   "p95": 18.114,
-   "min": 2.757,
+   "p50": 10.489,
+   "p95": 18.333,
+   "min": 1.981,
    "params": {}
   },
   {
@@ -127,9 +127,9 @@
    "unit": "ms",
    "better": "lower",
    "n": 40,
-   "p50": 0.534,
-   "p95": 0.736,
-   "min": 0.364,
+   "p50": 0.582,
+   "p95": 0.744,
+   "min": 0.413,
    "params": {}
   },
   {
@@ -139,9 +139,9 @@
    "unit": "ms",
    "better": "lower",
    "n": 4,
-   "p50": 515.428,
-   "p95": 515.837,
-   "min": 513.999,
+   "p50": 502.511,
+   "p95": 513.058,
+   "min": 501.173,
    "params": {}
   },
   {
@@ -151,9 +151,9 @@
    "unit": "ms",
    "better": "lower",
    "n": 4,
-   "p50": 3015.268,
-   "p95": 3016.462,
-   "min": 3013.841,
+   "p50": 3003.771,
+   "p95": 3013.348,
+   "min": 3003.085,
    "params": {}
   },
   {
@@ -163,9 +163,9 @@
    "unit": "ms",
    "better": "lower",
    "n": 8,
-   "p50": 1.185,
-   "p95": 1.685,
-   "min": 0.93,
+   "p50": 0.993,
+   "p95": 3.574,
+   "min": 0.639,
    "params": {}
   },
   {
@@ -175,9 +175,9 @@
    "unit": "ms",
    "better": "lower",
    "n": 4,
-   "p50": 0.9,
-   "p95": 3.85,
-   "min": 0.339,
+   "p50": 1.385,
+   "p95": 2.929,
+   "min": 0.798,
    "params": {}
   },
   {
@@ -413,6 +413,34 @@
    }
   },
   {
+   "id": "body.idle_turns",
+   "title": "没在摆姿势时事件循环每秒转几圈。一拍两圈（到点、接着往下跑）就够，多了是在空转，白占 CPU",
+   "kind": "quality",
+   "unit": "圈",
+   "better": "lower",
+   "value": 119.4,
+   "n": 20,
+   "floor": 150,
+   "params": {
+    "state": "never",
+    "seconds": 20
+   }
+  },
+  {
+   "id": "body.idle_turns",
+   "title": "没在摆姿势时事件循环每秒转几圈。一拍两圈（到点、接着往下跑）就够，多了是在空转，白占 CPU",
+   "kind": "quality",
+   "unit": "圈",
+   "better": "lower",
+   "value": 121.3,
+   "n": 20,
+   "floor": 150,
+   "params": {
+    "state": "freed",
+    "seconds": 20
+   }
+  },
+  {
    "id": "watchdog.rules",
    "title": "看门狗的规矩：该停的时候停，不该停的时候不停",
    "kind": "quality",
@@ -452,9 +480,9 @@
    "unit": "ms",
    "better": "lower",
    "n": 1800,
-   "p50": 4.161,
-   "p95": 6.376,
-   "min": 3.148,
+   "p50": 3.426,
+   "p95": 4.47,
+   "min": 3.174,
    "params": {
     "table": 41,
     "seconds": 6
@@ -639,9 +667,9 @@
    "unit": "ms",
    "better": "lower",
    "n": 3,
-   "p50": 440.012,
-   "p95": 560.034,
-   "min": 439.869,
+   "p50": 440.072,
+   "p95": 559.86,
+   "min": 440.068,
    "params": {
     "model_s_per_s": 0.7,
     "hold": 5
