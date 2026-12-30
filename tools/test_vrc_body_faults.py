@@ -84,7 +84,7 @@ def start(extra=(), sabotage=None):
     # sabotage：起来之前先在 vrc_body 里动点手脚的代码，用来弄出平时等不来的错
     run = [BODY] if sabotage is None else ["-B", "-c", f"import asyncio, sys\nsys.path.insert(0, {ROOT!r})\nimport vrc_body\n{sabotage}\nasyncio.run(vrc_body.main())"]
     p = subprocess.Popen([sys.executable, *run, "--server", f"ws://127.0.0.1:{WS_PORT}", "--osc-port", str(OSC_PORT), "--listen-port", "0", *extra],
-                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8")
+                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"})  # 桥也是这样起的
 
     def read():
         for line in p.stdout:
@@ -223,6 +223,26 @@ except subprocess.TimeoutExpired:
     pass
 enable = [a for _, a in msgs("/avatar/parameters/FBT/Enable", t9)]
 ok(p.poll() not in (None, 0) and (True,) in enable and enable[-1] == (False,), f"s) 发送循环自己出了错：身体交还，进程退出（退出码 {p.poll()}）")
+p.kill()
+
+# 桥那边来了看不懂的东西：说一声，接着听。听不见「放手」和「桥没了」，身体就一直占着
+t10 = time.perf_counter()
+p = start(("--loco", "1"))
+wait_ev(lambda e: e.get("ev") == "server" and e.get("up"), 10, t10)
+p.stdin.write("5\n")
+p.stdin.flush()
+p.stdin.buffer.write(b'{"op": "typing", "x": "\xff"}\n')
+p.stdin.buffer.flush()
+send(p, op="do", motion="walks forward")
+ok(wait_ev(lambda e: e.get("ev") == "doing" and e.get("motion"), 3, t10) is not None, "t) 一行不是 op、一行有坏字节：后面的 op 照样听")
+time.sleep(0.5)
+t11 = time.perf_counter()
+p.stdin.close()
+try:
+    p.wait(5)
+except subprocess.TimeoutExpired:
+    pass
+ok(p.poll() == 0 and any(a == (False,) for _, a in msgs("/avatar/parameters/FBT/Enable", t11)), "u) 然后桥没了：照样交还、退出")
 p.kill()
 sink.close()
 print(f"done, {fails} failed")

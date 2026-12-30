@@ -407,6 +407,9 @@ class Body:
         except json.JSONDecodeError:
             out("error", message="不是 JSON")
             return
+        if not isinstance(msg, dict):
+            out("error", message="不是一条 op")
+            return
         op = msg.get("op")
         try:
             if op == "do":
@@ -461,9 +464,13 @@ async def main():
     lines = asyncio.Queue()
 
     def reader():
-        for raw in sys.stdin:
-            loop.call_soon_threadsafe(lines.put_nowait, raw.strip())
-        loop.call_soon_threadsafe(lines.put_nowait, None)
+        # 这个线程一停，「放手」和「桥没了」就都收不到，身体会一直占着。所以坏字节换掉接着读，真读不下去了也要说一声没了
+        try:
+            sys.stdin.reconfigure(errors="replace")
+            for raw in sys.stdin:
+                loop.call_soon_threadsafe(lines.put_nowait, raw.strip())
+        finally:
+            loop.call_soon_threadsafe(lines.put_nowait, None)
 
     threading.Thread(target=reader, daemon=True).start()
 
