@@ -76,9 +76,18 @@ def snap_axis(v):
     return math.copysign(min(1.0, max(AXIS_DEADZONE, abs(v))), v)
 
 
+def number(v, name):
+    """桥给的数。无穷大和 NaN 不收：gap 是无穷大的话，说话的循环永远睡在那一条上，后面的都出不来，也没人知道。"""
+    n = float(v)
+    if not math.isfinite(n):
+        raise ValueError(f"{name} 不是有限的数")
+    return n
+
+
 class Osc(SimpleUDPClient):
-    """发不出去（网断了、系统的发送缓冲满了）只当丢了一个包：UDP 本来就会丢，该补的都有补发。
-    抛出去的话发送循环、重连循环会整个停掉，看门狗就在里头：身体一直占着，没人放手。"""
+    """发不出去（网断了、系统的发送缓冲满了）只当丢了一个包：UDP 本来就会丢，身体这边该补的都有补发。
+    抛出去的话发送循环、重连循环会整个停掉，看门狗就在里头：身体一直占着，没人放手。
+    出的错会返回（发出去了返回 None）：聊天框的话不补发，丢了哪一句得跟桥说。"""
     complain_at = 0.0
 
     def send_message(self, address, value):
@@ -89,6 +98,8 @@ class Osc(SimpleUDPClient):
             if now >= self.complain_at:
                 self.complain_at = now + 30.0  # 一秒两千个包，不能每个都说
                 out("error", message=f"OSC 发不出去：{e}"[:200])
+            return e
+        return None
 
 
 class Body:
@@ -107,7 +118,7 @@ class Body:
         self.last_frame_at = 0.0
         self.enabled = False  # 只有桥要动作的时候这里才驱动身体
         self.enabled_at = 0.0
-        self.released_at = 0.0
+        self.released_at = -math.inf  # 还没交还过
         self.ws = None
         self.mode = "free"  # free | idle | motion
         self.motion = ""
@@ -352,9 +363,13 @@ class Body:
     async def chat_loop(self):
         while not self.quit_ev.is_set():
             item = await self.chat_q.get()
-            self.osc.send_message("/chatbox/input", [item["text"], True, False])
+            err = self.osc.send_message("/chatbox/input", [item["text"], True, False])
             self.osc.send_message("/chatbox/typing", False)
-            out("chatbox_sent", id=item["id"])
+            if err is None:
+                out("chatbox_sent", id=item["id"])
+            else:
+                # 每一句都说，不跟着上面 30 秒一次：两句至少隔 1.5 秒，刷不了屏
+                out("error", op="chatbox", id=item["id"], message=f"聊天框这一条没发出去：{err}"[:200])
             await asyncio.sleep(max(1.5, item["gap"]))
 
     async def ensure_mute(self):
@@ -413,19 +428,20 @@ class Body:
         op = msg.get("op")
         try:
             if op == "do":
-                await self.do_motion(str(msg.get("motion", "")).strip(), msg.get("once", False), msg.get("seconds") or 0)
+                await self.do_motion(str(msg.get("motion", "")).strip(), msg.get("once", False), number(msg.get("seconds") or 0, "seconds"))
             elif op == "steps":
                 steps = [str(s).strip() for s in (msg.get("steps") or []) if str(s).strip()]
-                await self.do_steps(steps, msg.get("seconds_each"))
+                each = msg.get("seconds_each")
+                await self.do_steps(steps, number(each, "seconds_each") if each else None)
             elif op == "stop":
                 await self.do_stop()
             elif op == "free":
                 await self.do_free()
             elif op == "chatbox":
                 # 在这里就收拾好：排队发的循环碰上发不了的一条会整个停掉，后面的话都出不来。
-                # 半个表情（按 UTF-16 截断的程序会截出来）编不成 UTF-8，去掉
-                text = str(msg.get("text", "")).encode("utf-8", "ignore").decode("utf-8")
-                self.chat_q.put_nowait({"id": msg.get("id"), "text": text, "gap": float(msg.get("gap") or 1.5)})
+                # 半个表情（按 UTF-16 截断的程序会截出来）编不成 UTF-8，去掉；NUL 在 OSC 里是结尾，新的 python-osc 见了就抛
+                text = str(msg.get("text", "")).encode("utf-8", "ignore").decode("utf-8").replace("\0", "")
+                self.chat_q.put_nowait({"id": msg.get("id"), "text": text, "gap": number(msg.get("gap") or 1.5, "gap")})
             elif op == "typing":
                 self.osc.send_message("/chatbox/typing", bool(msg.get("on")))
             elif op == "mute":
@@ -437,7 +453,8 @@ class Body:
             else:
                 out("error", message=f"unknown op {op!r}")
         except Exception as e:
-            out("error", op=op, message=str(e)[:200])
+            which = {"id": msg.get("id")} if op == "chatbox" else {}  # 哪一句没说成，桥要对得上
+            out("error", op=op, **which, message=str(e)[:200])
 
 
 if sys.platform == "win32":

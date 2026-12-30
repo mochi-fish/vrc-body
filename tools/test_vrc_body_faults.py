@@ -256,6 +256,23 @@ send(p, op="chatbox", id=3, text="后一句")
 wait_ev(lambda e: e.get("ev") == "chatbox_sent" and e.get("id") == 3, 5, t10)
 said = [a[0] for _, a in msgs("/chatbox/input", t10)]
 ok(said == ["半个", "后一句"] and wait_ev(lambda e: e.get("ev") == "error" and e.get("op") == "chatbox", 1, t10) is not None, f"t2) 聊天框有一条发不了：后面的照样发（{said}）")
+# 太长的一条系统不肯发（和网断了一样是 OSError）：哪一条没发出去要说清楚，不能照样报发出去了。连着两条，第二条也要说
+for i, text in ((4, "长" * 30000), (5, "长" * 30000), (6, "再后一句")):
+    send(p, op="chatbox", id=i, text=text)
+wait_ev(lambda e: e.get("ev") == "chatbox_sent" and e.get("id") == 6, 8, t10)
+said = [a[0] for _, a in msgs("/chatbox/input", t10)]
+told = sorted((e["id"], e["ev"]) for t, e in list(events) if t >= t10 and "id" in e)
+ok(said == ["半个", "后一句", "再后一句"] and told == [(1, "chatbox_sent"), (2, "error"), (3, "chatbox_sent"), (4, "error"), (5, "error"), (6, "chatbox_sent")],
+   f"t3) 聊天框没发出去的那几条报 error、带 id，不报 chatbox_sent（{told}）")
+# 无穷大的 gap（JSON 里写 1e999 就是）：当场说这一条不行，不能让后面的话都等它；字里夹着 NUL 的照样说
+p.stdin.write('{"op": "chatbox", "id": 7, "text": "等不完", "gap": 1e999}\n')
+p.stdin.write('{"op": "do", "motion": "walks forward", "seconds": Infinity}\n')
+send(p, op="chatbox", id=8, text="夹着\0空字符")
+send(p, op="chatbox", id=9, text="最后一句")
+wait_ev(lambda e: e.get("ev") == "chatbox_sent" and e.get("id") == 9, 8, t10)
+said = [a[0] for _, a in msgs("/chatbox/input", t10)][3:]
+told = [(e.get("op"), e.get("id")) for t, e in list(events) if t >= t10 and e.get("ev") == "error" and "有限" in e.get("message", "")]
+ok(said == ["夹着空字符", "最后一句"] and told == [("chatbox", 7), ("do", None)], f"t4) 无穷大的 gap、seconds 不收，后面的话照样说（{said}，{told}）")
 t11 = time.perf_counter()
 p.stdin.close()
 try:

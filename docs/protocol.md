@@ -38,12 +38,12 @@ python vrc_body.py --server ws://127.0.0.1:8765 --osc-port 9000 --listen-port 0 
 | `ready` | `osc_port`，`listen_port`，`loco` | 起来了。一开始身体是游戏自己的 |
 | `server` | `up`，`fps`，`model` / `error` | 动作服务器连上、断开 |
 | `doing` | `motion` `once` `seconds` / `steps` / `stopped` / `free`、`reason` | 开始做、回站姿、交还。`reason` 是 `stall`（几秒没新帧）或 `server`（服务器断了） |
-| `chatbox_sent` | `id` | 这一条聊天框发出去了 |
+| `chatbox_sent` | `id` | 这一条聊天框发出去了。没发出去的不回这个，回 `error` |
 | `avatar` | `id` | 换了 avatar（要 `--listen-port` 不是 0） |
 | `mute` | `muted`，`reported` | 麦的状态 |
 | `seated` | `on` | 坐进了椅子之类的地方 |
 | `status` | `mode` `motion` `once` `enabled` `server` `frame_age` `avatar` `muted` `seated` `chat_queue` | 回 `status` |
-| `error` | `op`，`message` | 出错（不是 JSON、不认得的 op、服务器没连上、OSC 发不出去等） |
+| `error` | `op`，`id`，`message` | 出错（不是 JSON、不认得的 op、服务器没连上、OSC 发不出去等）。`id` 只有 `op` 是 `chatbox` 时才有，是没发出去的那一条 |
 | `bye` | | 退出前最后一条 |
 
 ## 身体自己守的几条
@@ -54,7 +54,7 @@ python vrc_body.py --server ws://127.0.0.1:8765 --osc-port 9000 --listen-port 0 
 - 动作服务器断开：身体交还（`reason: server`），服务器回来以后重新连上，但不自己接着做原来的动作。
 - stdin 断了（桥没了）：交还身体、退出。不能没人管的时候还在动。
 - 交还的时候发 `FBT/Enable=false`、移动输入归零，之后 30 秒里每秒补发一次（游戏卡住时发的包会丢）。进程退出以后就补不了了。
-- OSC 发不出去（网断了）：当丢了包，接着发，30 秒最多报一次 `error`。
+- OSC 发不出去（网断了）：当丢了包，接着发，30 秒最多报一次 `error`。聊天框的话不补发，所以每一条没发出去的都另外回一条 `error`，带它的 `id`。
 - 发送、连服务器、聊天框这几个循环里哪个碰上没料到的错：交还身体、退出，退出码 1。桥看到退出会重起一个。
 
 ## 动作服务器那一边
