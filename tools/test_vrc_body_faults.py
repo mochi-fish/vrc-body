@@ -235,7 +235,13 @@ p.stdin.buffer.write(b'{"op": "typing", "x": "\xff"}\n')
 p.stdin.buffer.flush()
 send(p, op="do", motion="walks forward")
 ok(wait_ev(lambda e: e.get("ev") == "doing" and e.get("motion"), 3, t10) is not None, "t) 一行不是 op、一行有坏字节：后面的 op 照样听")
-time.sleep(0.5)
+# 半个表情（JS 按 UTF-16 截断会截出来）、不是数的 gap：这一条自己出问题，后面的话照样说
+p.stdin.write('{"op": "chatbox", "id": 1, "text": "半个\\ud83d"}\n')
+send(p, op="chatbox", id=2, text="gap 不对", gap="一会儿")
+send(p, op="chatbox", id=3, text="后一句")
+wait_ev(lambda e: e.get("ev") == "chatbox_sent" and e.get("id") == 3, 5, t10)
+said = [a[0] for _, a in msgs("/chatbox/input", t10)]
+ok(said == ["半个", "后一句"] and wait_ev(lambda e: e.get("ev") == "error" and e.get("op") == "chatbox", 1, t10) is not None, f"t2) 聊天框有一条发不了：后面的照样发（{said}）")
 t11 = time.perf_counter()
 p.stdin.close()
 try:

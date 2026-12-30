@@ -351,11 +351,10 @@ class Body:
     async def chat_loop(self):
         while not self.quit_ev.is_set():
             item = await self.chat_q.get()
-            text = str(item.get("text", ""))
-            self.osc.send_message("/chatbox/input", [text, True, False])
+            self.osc.send_message("/chatbox/input", [item["text"], True, False])
             self.osc.send_message("/chatbox/typing", False)
-            out("chatbox_sent", id=item.get("id"))
-            await asyncio.sleep(max(1.5, float(item.get("gap") or 1.5)))
+            out("chatbox_sent", id=item["id"])
+            await asyncio.sleep(max(1.5, item["gap"]))
 
     async def ensure_mute(self):
         if self.muted is None:
@@ -422,7 +421,10 @@ class Body:
             elif op == "free":
                 await self.do_free()
             elif op == "chatbox":
-                self.chat_q.put_nowait({"id": msg.get("id"), "text": msg.get("text", ""), "gap": msg.get("gap")})
+                # 在这里就收拾好：排队发的循环碰上发不了的一条会整个停掉，后面的话都出不来。
+                # 半个表情（按 UTF-16 截断的程序会截出来）编不成 UTF-8，去掉
+                text = str(msg.get("text", "")).encode("utf-8", "ignore").decode("utf-8")
+                self.chat_q.put_nowait({"id": msg.get("id"), "text": text, "gap": float(msg.get("gap") or 1.5)})
             elif op == "typing":
                 self.osc.send_message("/chatbox/typing", bool(msg.get("on")))
             elif op == "mute":
