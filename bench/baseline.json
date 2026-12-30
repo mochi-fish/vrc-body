@@ -1,0 +1,664 @@
+{
+ "schema": "mochi-bench/1",
+ "repo": "vrc-body",
+ "commit": "24b70baa1d9b1fe94c871ac8f631c3fd0730387b",
+ "dirty": false,
+ "date": "2026-12-30T01:32:06+00:00",
+ "env": {
+  "runtime": "python 3.13.18",
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "cores": 4,
+  "os": "Linux 6.18.44-fc-v5796 x86_64"
+ },
+ "mode": "default",
+ "results": [
+  {
+   "id": "body.send_rate",
+   "title": "动的时候每秒摆几次姿势（目标 60）",
+   "kind": "speed",
+   "unit": "Hz",
+   "better": "higher",
+   "value": 59.993,
+   "n": 899,
+   "params": {
+    "fps": 30,
+    "seconds": 15
+   }
+  },
+  {
+   "id": "body.tick_jitter",
+   "title": "每一拍离 16.7 毫秒差多少",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 899,
+   "p50": 0.029,
+   "p95": 0.099,
+   "min": 0.0,
+   "params": {
+    "fps": 30,
+    "seconds": 15
+   }
+  },
+  {
+   "id": "body.late_ticks",
+   "title": "迟到半拍以上的占多少，多了看着一顿一顿",
+   "kind": "speed",
+   "unit": "%",
+   "better": "lower",
+   "value": 0.0,
+   "n": 899,
+   "params": {
+    "fps": 30,
+    "seconds": 15
+   }
+  },
+  {
+   "id": "body.frame_to_osc",
+   "title": "身上的姿势比服务器晚多少（含设计好的 1.5 帧缓冲和 20 毫秒平滑）",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 900,
+   "p50": 68.431,
+   "p95": 69.744,
+   "min": 66.751,
+   "params": {
+    "fps": 30,
+    "seconds": 15
+   }
+  },
+  {
+   "id": "chatbox.first_word",
+   "title": "桥发一句话，到头顶出字（前面没有排队的）",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 10,
+   "p50": 0.619,
+   "p95": 0.719,
+   "min": 0.47,
+   "params": {
+    "fps": 30,
+    "seconds": 15
+   }
+  },
+  {
+   "id": "body.cpu_moving",
+   "title": "动的时候占一个核的多少",
+   "kind": "speed",
+   "unit": "%",
+   "better": "lower",
+   "value": 22.0,
+   "n": 1,
+   "params": {
+    "fps": 30,
+    "seconds": 15
+   }
+  },
+  {
+   "id": "body.cpu_free",
+   "title": "身体交还着、什么都不做时占一个核的多少",
+   "kind": "speed",
+   "unit": "%",
+   "better": "lower",
+   "value": 14.999,
+   "n": 1,
+   "params": {
+    "seconds": 4
+   }
+  },
+  {
+   "id": "op.do_to_move",
+   "title": "桥说「动」，到第一个姿势发出去（假服务器生成不花时间，量的只是我们这边）",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 40,
+   "p50": 11.099,
+   "p95": 18.114,
+   "min": 2.757,
+   "params": {}
+  },
+  {
+   "id": "op.free_to_release",
+   "title": "桥说「放手」，到身体交还给游戏",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 40,
+   "p50": 0.534,
+   "p95": 0.736,
+   "min": 0.364,
+   "params": {}
+  },
+  {
+   "id": "watchdog.stall_stop",
+   "title": "动作服务器卡住不给帧，多久停下脚步（定的是 500 毫秒）",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 4,
+   "p50": 515.428,
+   "p95": 515.837,
+   "min": 513.999,
+   "params": {}
+  },
+  {
+   "id": "watchdog.stall_release",
+   "title": "动作服务器卡住不给帧，多久交还身体（定的是 3000 毫秒）",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 4,
+   "p50": 3015.268,
+   "p95": 3016.462,
+   "min": 3013.841,
+   "params": {}
+  },
+  {
+   "id": "watchdog.server_gone",
+   "title": "动作服务器断开或被杀，多久交还身体",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 8,
+   "p50": 1.185,
+   "p95": 1.685,
+   "min": 0.93,
+   "params": {}
+  },
+  {
+   "id": "watchdog.bridge_gone",
+   "title": "桥没了（stdin 断），多久交还身体",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 4,
+   "p50": 0.9,
+   "p95": 3.85,
+   "min": 0.339,
+   "params": {}
+  },
+  {
+   "id": "watchdog.handback",
+   "title": "上面这些事出完，身体确实交还了：开关关掉、不再走、没有多余的姿势",
+   "kind": "quality",
+   "unit": "%",
+   "better": "higher",
+   "value": 100.0,
+   "n": 16,
+   "floor": 100,
+   "params": {}
+  },
+  {
+   "id": "watchdog.game_hitch",
+   "title": "游戏卡住一秒没在收包，正好这时放手：缓过来以后身体有没有交还",
+   "kind": "quality",
+   "unit": "%",
+   "better": "higher",
+   "value": 100.0,
+   "n": 4,
+   "floor": 100,
+   "params": {}
+  },
+  {
+   "id": "motion.error",
+   "title": "去掉固定延迟后，姿势和原动作差多少（占参数满程）",
+   "kind": "quality",
+   "unit": "%",
+   "better": "lower",
+   "value": 0.32,
+   "n": 600,
+   "floor": 0.6,
+   "params": {
+    "fps": 30,
+    "arrival": "even",
+    "seconds": 20
+   }
+  },
+  {
+   "id": "motion.shake",
+   "title": "比原动作多抖多少（加速度）",
+   "kind": "quality",
+   "unit": "%",
+   "better": "lower",
+   "value": 25.17,
+   "n": 600,
+   "floor": 40,
+   "params": {
+    "fps": 30,
+    "arrival": "even",
+    "seconds": 20
+   }
+  },
+  {
+   "id": "motion.amplitude",
+   "title": "动作幅度还剩多少，少了看着没力气",
+   "kind": "quality",
+   "unit": "%",
+   "better": "higher",
+   "value": 99.55,
+   "n": 600,
+   "floor": 97,
+   "params": {
+    "fps": 30,
+    "arrival": "even",
+    "seconds": 20
+   }
+  },
+  {
+   "id": "motion.error",
+   "title": "去掉固定延迟后，姿势和原动作差多少（占参数满程）",
+   "kind": "quality",
+   "unit": "%",
+   "better": "lower",
+   "value": 1.19,
+   "n": 600,
+   "floor": 2,
+   "params": {
+    "fps": 30,
+    "arrival": "uneven",
+    "seconds": 20
+   }
+  },
+  {
+   "id": "motion.shake",
+   "title": "比原动作多抖多少（加速度）",
+   "kind": "quality",
+   "unit": "%",
+   "better": "lower",
+   "value": 39.54,
+   "n": 600,
+   "floor": 60,
+   "params": {
+    "fps": 30,
+    "arrival": "uneven",
+    "seconds": 20
+   }
+  },
+  {
+   "id": "motion.error",
+   "title": "去掉固定延迟后，姿势和原动作差多少（占参数满程）",
+   "kind": "quality",
+   "unit": "%",
+   "better": "lower",
+   "value": 0.33,
+   "n": 400,
+   "floor": 0.6,
+   "params": {
+    "fps": 20,
+    "arrival": "even",
+    "seconds": 20
+   }
+  },
+  {
+   "id": "motion.shake",
+   "title": "比原动作多抖多少（加速度）",
+   "kind": "quality",
+   "unit": "%",
+   "better": "lower",
+   "value": 18.59,
+   "n": 400,
+   "floor": 40,
+   "params": {
+    "fps": 20,
+    "arrival": "even",
+    "seconds": 20
+   }
+  },
+  {
+   "id": "motion.amplitude",
+   "title": "动作幅度还剩多少，少了看着没力气",
+   "kind": "quality",
+   "unit": "%",
+   "better": "higher",
+   "value": 99.36,
+   "n": 400,
+   "floor": 97,
+   "params": {
+    "fps": 20,
+    "arrival": "even",
+    "seconds": 20
+   }
+  },
+  {
+   "id": "loco.distance",
+   "title": "在世界里走的路程（转的角度）和动作里的差多少，差多了脚底打滑",
+   "kind": "quality",
+   "unit": "%",
+   "better": "lower",
+   "value": 39.21,
+   "n": 180,
+   "floor": 60,
+   "params": {
+    "pace": "shuffle",
+    "speed": 0.4,
+    "seconds": 6
+   }
+  },
+  {
+   "id": "loco.distance",
+   "title": "在世界里走的路程（转的角度）和动作里的差多少，差多了脚底打滑",
+   "kind": "quality",
+   "unit": "%",
+   "better": "lower",
+   "value": 0.71,
+   "n": 180,
+   "floor": 10,
+   "params": {
+    "pace": "stroll",
+    "speed": 0.7,
+    "seconds": 6
+   }
+  },
+  {
+   "id": "loco.distance",
+   "title": "在世界里走的路程（转的角度）和动作里的差多少，差多了脚底打滑",
+   "kind": "quality",
+   "unit": "%",
+   "better": "lower",
+   "value": 0.49,
+   "n": 180,
+   "floor": 10,
+   "params": {
+    "pace": "walk",
+    "speed": 1.4,
+    "seconds": 6
+   }
+  },
+  {
+   "id": "loco.distance",
+   "title": "在世界里走的路程（转的角度）和动作里的差多少，差多了脚底打滑",
+   "kind": "quality",
+   "unit": "%",
+   "better": "lower",
+   "value": 3.2,
+   "n": 180,
+   "floor": 10,
+   "params": {
+    "pace": "run",
+    "speed": 3.2,
+    "seconds": 6
+   }
+  },
+  {
+   "id": "loco.distance",
+   "title": "在世界里走的路程（转的角度）和动作里的差多少，差多了脚底打滑",
+   "kind": "quality",
+   "unit": "%",
+   "better": "lower",
+   "value": 0.79,
+   "n": 180,
+   "floor": 10,
+   "params": {
+    "pace": "sidestep",
+    "speed": 1.0,
+    "seconds": 6
+   }
+  },
+  {
+   "id": "loco.distance",
+   "title": "在世界里走的路程（转的角度）和动作里的差多少，差多了脚底打滑",
+   "kind": "quality",
+   "unit": "%",
+   "better": "lower",
+   "value": 0.31,
+   "n": 180,
+   "floor": 10,
+   "params": {
+    "pace": "turn",
+    "speed": 1.0,
+    "seconds": 6
+   }
+  },
+  {
+   "id": "watchdog.rules",
+   "title": "看门狗的规矩：该停的时候停，不该停的时候不停",
+   "kind": "quality",
+   "unit": "%",
+   "better": "higher",
+   "value": 100.0,
+   "n": 12,
+   "floor": 100,
+   "params": {}
+  },
+  {
+   "id": "chatbox.pacing",
+   "title": "聊天框排队：原文、不乱序、不抢着发（发太快 VRChat 会吞）",
+   "kind": "quality",
+   "unit": "%",
+   "better": "higher",
+   "value": 100.0,
+   "n": 41,
+   "floor": 100,
+   "params": {}
+  },
+  {
+   "id": "mute.rules",
+   "title": "闭麦：该按才按，不会反而把麦打开",
+   "kind": "quality",
+   "unit": "%",
+   "better": "higher",
+   "value": 100.0,
+   "n": 4,
+   "floor": 100,
+   "params": {}
+  },
+  {
+   "id": "calib.frame",
+   "title": "动作服务器每帧用标定表解一次，热（一帧的预算是 33 毫秒，还要分给生成）",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 1800,
+   "p50": 4.161,
+   "p95": 6.376,
+   "min": 3.148,
+   "params": {
+    "table": 41,
+    "seconds": 6
+   }
+  },
+  {
+   "id": "calib.direction",
+   "title": "手臂和手的朝向和原动作差多少度（95% 的帧以内）",
+   "kind": "quality",
+   "unit": "度",
+   "better": "lower",
+   "value": 1.0,
+   "n": 6480,
+   "floor": 3,
+   "params": {
+    "part": "arm",
+    "table": 41,
+    "seconds": 6
+   }
+  },
+  {
+   "id": "calib.direction",
+   "title": "大腿小腿的朝向和原动作差多少度（95% 的帧以内）",
+   "kind": "quality",
+   "unit": "度",
+   "better": "lower",
+   "value": 1.56,
+   "n": 6480,
+   "floor": 4,
+   "params": {
+    "part": "leg",
+    "table": 41,
+    "seconds": 6
+   }
+  },
+  {
+   "id": "calib.direction",
+   "title": "脚掌的朝向和原动作差多少度（95% 的帧以内）",
+   "kind": "quality",
+   "unit": "度",
+   "better": "lower",
+   "value": 9.25,
+   "n": 3240,
+   "floor": 14,
+   "params": {
+    "part": "foot",
+    "table": 41,
+    "seconds": 6
+   }
+  },
+  {
+   "id": "calib.direction",
+   "title": "胸口和头的朝向和原动作差多少度（95% 的帧以内）",
+   "kind": "quality",
+   "unit": "度",
+   "better": "lower",
+   "value": 0.04,
+   "n": 3240,
+   "floor": 2,
+   "params": {
+    "part": "torso",
+    "table": 41,
+    "seconds": 6
+   }
+  },
+  {
+   "id": "calib.lean_back",
+   "title": "坐着往后仰时胸口歪多少度（最差一帧；太大看着像倒立）",
+   "kind": "quality",
+   "unit": "度",
+   "better": "lower",
+   "value": 5.76,
+   "n": 180,
+   "floor": 8,
+   "params": {
+    "table": 41,
+    "seconds": 6
+   }
+  },
+  {
+   "id": "calib.foot_height",
+   "title": "踩着地的脚离地面差几厘米（95% 的帧以内）",
+   "kind": "quality",
+   "unit": "cm",
+   "better": "lower",
+   "value": 0.83,
+   "n": 1620,
+   "floor": 2,
+   "params": {
+    "table": 41,
+    "seconds": 6
+   }
+  },
+  {
+   "id": "calib.clap_gap",
+   "title": "拍手时两手的距离差几厘米（平均）",
+   "kind": "quality",
+   "unit": "cm",
+   "better": "lower",
+   "value": 1.26,
+   "n": 180,
+   "floor": 2,
+   "params": {
+    "table": 41,
+    "seconds": 6
+   }
+  },
+  {
+   "id": "calib.touch_head",
+   "title": "摸头时手离头的距离差几厘米（平均）",
+   "kind": "quality",
+   "unit": "cm",
+   "better": "lower",
+   "value": 2.44,
+   "n": 135,
+   "floor": 3,
+   "params": {
+    "table": 41,
+    "seconds": 6
+   }
+  },
+  {
+   "id": "calib.in_head",
+   "title": "摸头时手插进头里几厘米（最深一帧）",
+   "kind": "quality",
+   "unit": "cm",
+   "better": "lower",
+   "value": 0.0,
+   "n": 135,
+   "floor": 1,
+   "params": {
+    "table": 41,
+    "seconds": 6
+   }
+  },
+  {
+   "id": "calib.jumps",
+   "title": "动作是连着的，参数却一帧跳一大截的次数",
+   "kind": "quality",
+   "unit": "次",
+   "better": "lower",
+   "value": 0.0,
+   "n": 1800,
+   "floor": 0,
+   "params": {
+    "table": 41,
+    "seconds": 6
+   }
+  },
+  {
+   "id": "calib.solver",
+   "title": "伸手时手臂反解差多少度（95% 的帧以内）",
+   "kind": "quality",
+   "unit": "度",
+   "better": "lower",
+   "value": 0.11,
+   "n": 720,
+   "floor": 1,
+   "params": {
+    "table": 9,
+    "seconds": 6
+   }
+  },
+  {
+   "id": "calib.solver",
+   "title": "伸手时手臂反解差多少度（95% 的帧以内）",
+   "kind": "quality",
+   "unit": "度",
+   "better": "lower",
+   "value": 0.0,
+   "n": 720,
+   "floor": 1,
+   "params": {
+    "table": 41,
+    "seconds": 6
+   }
+  },
+  {
+   "id": "engine.extra_wait",
+   "title": "换动作时，除了模型生成的时间还多等多久（引擎排队和接缝）",
+   "kind": "speed",
+   "unit": "ms",
+   "better": "lower",
+   "n": 3,
+   "p50": 440.012,
+   "p95": 560.034,
+   "min": 439.869,
+   "params": {
+    "model_s_per_s": 0.7,
+    "hold": 5
+   }
+  },
+  {
+   "id": "engine.frozen",
+   "title": "没有新帧可播、姿势定住的帧占多少",
+   "kind": "speed",
+   "unit": "%",
+   "better": "lower",
+   "value": 0.0,
+   "n": 655,
+   "params": {
+    "model_s_per_s": 0.7,
+    "hold": 5
+   }
+  }
+ ]
+}
