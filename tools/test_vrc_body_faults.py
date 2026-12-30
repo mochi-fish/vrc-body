@@ -47,6 +47,9 @@ async def handler(ws):
                 continue
             if server["mode"] == "stall":
                 continue  # 连接还在，帧不来了
+            if server["mode"] == "freeze":
+                server["mode"] = "normal"
+                time.sleep(10)  # 整个服务器冻住：连着，什么都不回，关连接也不理
             if server["mode"] == "close":
                 await ws.close()
                 return
@@ -249,6 +252,22 @@ try:
 except subprocess.TimeoutExpired:
     pass
 ok(p.poll() == 0 and any(a == (False,) for _, a in msgs("/avatar/parameters/FBT/Enable", t11)), "u) 然后桥没了：照样交还、退出")
+p.kill()
+
+# 服务器整个冻住：看门狗放手以后连接正在关，这时候来的 op 不能堵在里头，不然又占上身体、放手要等十来秒
+t12 = time.perf_counter()
+p = start(("--loco", "1"))
+wait_ev(lambda e: e.get("ev") == "server" and e.get("up"), 10, t12)
+send(p, op="do", motion="walks forward")
+time.sleep(1.0)
+server["mode"] = "freeze"
+wait_ev(lambda e: e.get("ev") == "doing" and e.get("reason") == "stall", 6, t12)
+time.sleep(2.5)
+t13 = time.perf_counter()
+send(p, op="do", motion="waves")
+send(p, op="free")
+ok(wait_ev(lambda e: e.get("ev") == "doing" and e.get("free"), 2, t13) is not None, "v) 服务器冻住时叫放手：马上就放")
+ok(not any(a == (True,) for _, a in msgs("/avatar/parameters/FBT/Enable", t13)), "w) 冻住的服务器不算连着：叫动也不占身体")
 p.kill()
 sink.close()
 print(f"done, {fails} failed")

@@ -43,6 +43,7 @@ TURN_FULL_RADS = 1.8
 AXIS_DEADZONE = 0.3
 AXIS_CUTOFF = 0.15
 RECONNECT_S = 3.0
+CLOSE_S = 2.0         # 关连接时服务器这么久没回话（整个冻住了）就硬断
 STALL_STOP_S = 0.5    # 这么久没有新帧：走动的输入归零
 STALL_FREE_S = 3.0    # 再久：身体交还给游戏
 STALL_FIRST_S = 10.0  # 刚开始做、还没收到第一帧时：生成第一段要时间，多等一会儿
@@ -155,12 +156,10 @@ class Body:
     async def recheck_server(self):
         # 不给帧却还连着的那条连接不可信：先让它停下，再断开重连一次。连得上 server_loop 会重新报 up，连不上就报 down
         await self.reset_server()
-        ws = self.ws
+        # 先不认它再关：正在关的连接上 send 会一直等到关完，这时候来的 op（放手也是）全堵在后面
+        ws, self.ws = self.ws, None
         if ws is not None:
-            try:
-                await asyncio.wait_for(ws.close(), 2.0)
-            except Exception:
-                pass
+            await ws.close()
 
     async def send_server(self, msg):
         if self.ws is None:
@@ -257,7 +256,7 @@ class Body:
         while not self.quit_ev.is_set():
             err = "closed"
             try:
-                async with websockets.connect(self.server_url, max_size=None, open_timeout=5) as ws:
+                async with websockets.connect(self.server_url, max_size=None, open_timeout=5, close_timeout=CLOSE_S) as ws:
                     hello = json.loads(await ws.recv())
                     self.frame_hz = float(hello.get("fps") or self.frame_hz)
                     self.ws = ws
