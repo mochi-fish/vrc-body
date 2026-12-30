@@ -269,6 +269,8 @@ class Body:
                         if msg.get("type") != "frame" or not self.enabled:
                             continue  # 身体交还着的时候来的帧不要：不然下一次动作开头会先放一段旧的
                         params = msg.get("params") or {}
+                        if not all(math.isfinite(float(params.get(p, 0.0))) for p in (*PARAMS, "_vfwd", "_vside", "_vyaw")):
+                            continue  # 混进 NaN 的帧整个不要：平滑会把它一直带下去，后面的帧再好也坏着。一直是坏的，看门狗会交还
                         for p in PARAMS:
                             if p in params:
                                 self.target[p] = float(params[p])

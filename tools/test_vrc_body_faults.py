@@ -3,6 +3,7 @@
 # 用法：.venv/Scripts/python.exe tools/test_vrc_body_faults.py
 import asyncio
 import json
+import math
 import os
 import subprocess
 import sys
@@ -53,7 +54,8 @@ async def handler(ws):
             if server["mode"] == "close":
                 await ws.close()
                 return
-            await ws.send(json.dumps({"type": "frame", "t": 0, "params": {"RArmUp": 0.5, "_vfwd": server["vfwd"]}}))
+            bad = server["mode"] == "nan"
+            await ws.send(json.dumps({"type": "frame", "t": 0, "params": {"RArmUp": math.nan if bad else 0.5, "_vfwd": math.nan if bad else server["vfwd"]}}))
 
     task = asyncio.create_task(frames())
     try:
@@ -143,6 +145,15 @@ send(p, op="do", motion="waves")
 time.sleep(1.5)
 after = [a[0] for _, a in msgs("/input/Vertical", t2)]
 ok(len(after) > 0 and max(after) < 0.31, f"f) 交还后再做不走的动作：没有残留的步子（最大 {max(after) if after else None}）")
+
+# 混进几帧 NaN：不要它们，后面的帧照常
+t2 = time.perf_counter()
+server["mode"] = "nan"
+time.sleep(0.3)
+server["mode"] = "normal"
+time.sleep(0.5)
+sent = [a[0] for name in ("/avatar/parameters/FBT/RArmUp", "/input/Vertical") for _, a in msgs(name, t2)]
+ok(len(sent) > 30 and all(math.isfinite(x) for x in sent) and abs(sent[-1]) < 0.31, f"f2) 几帧里混进 NaN：发出去的都是数（{sum(not math.isfinite(x) for x in sent)} / {len(sent)} 条不是）")
 
 # 卡住：连接在、帧不来
 server["vfwd"] = 2.0
