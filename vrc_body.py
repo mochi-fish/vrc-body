@@ -228,10 +228,12 @@ class Body:
                     self.osc.send_message("/input/Vertical", float(snap_axis(sv)))
                     self.osc.send_message("/input/Horizontal", float(snap_axis(sh)))
                     self.osc.send_message("/input/LookHorizontal", float(max(-1.0, min(1.0, sl))))
+            # 睡觉会睡过头一点：在摆姿势时提前 4 毫秒醒，空转着等到点，不然看着一顿一顿。
+            # 没在摆姿势就不空转：她大半时间是挂着的，早一点晚一点没人看得出来，空转却一直占着一成多的核
             left = interval - (time.monotonic() - now)
-            if left > 0.004:
-                await asyncio.sleep(left - 0.004)
-            while time.monotonic() - now < interval:
+            precise = self.got_frame and self.enabled
+            await asyncio.sleep(max(0.0, left - 0.004 if precise else left))
+            while precise and time.monotonic() - now < interval:
                 await asyncio.sleep(0)
 
     async def server_loop(self):
